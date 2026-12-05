@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { User, LogOut } from "lucide-react";
+import { User as UserIcon, LogOut, LayoutDashboard, CalendarCheck } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -9,17 +9,22 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-
-interface UserInfo {
-  name?: string;
-  email?: string;
-  avatar?: string;
-}
+import { isAdmin, type User } from "@/redux/slices/userSlice";
 
 interface UserAvatarProps {
-  userInfo: UserInfo;
+  userInfo: User;
   onLogout: () => void;
 }
+
+const initials = (name?: string) =>
+  name
+    ? name
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((n) => n[0].toUpperCase())
+        .join("")
+    : "U";
 
 const UserAvatar = ({ userInfo, onLogout }: UserAvatarProps) => {
   return (
@@ -36,9 +41,7 @@ const UserAvatar = ({ userInfo, onLogout }: UserAvatarProps) => {
               alt={userInfo?.name || "User"}
             />
             <AvatarFallback>
-              {userInfo?.name
-                ? userInfo.name.split(" ").map((n) => n[0].toUpperCase()).join("")
-                : "U"}
+              {initials(userInfo?.name)}
             </AvatarFallback>
           </Avatar>
         </div>
@@ -56,10 +59,24 @@ const UserAvatar = ({ userInfo, onLogout }: UserAvatarProps) => {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {isAdmin(userInfo) && (
+          <DropdownMenuItem asChild>
+            <Link to="/admin" className="flex items-center w-full">
+              <LayoutDashboard className="mr-2 h-4 w-4" />
+              <span>Admin dashboard</span>
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem asChild>
           <Link to="/profile" className="flex items-center w-full">
-            <User className="mr-2 h-4 w-4" />
+            <UserIcon className="mr-2 h-4 w-4" />
             <span>Profile</span>
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/bookings" className="flex items-center w-full">
+            <CalendarCheck className="mr-2 h-4 w-4" />
+            <span>My bookings</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

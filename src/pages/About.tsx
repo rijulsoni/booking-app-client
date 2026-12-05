@@ -1,177 +1,112 @@
-
+import { usePageMeta } from "@/hooks/use-page-meta";
+import { Link } from "react-router-dom";
+import { ArrowRight, BadgeIndianRupee, CalendarX2, FileText, MessageSquareQuote, Search, ShieldCheck, Wallet } from "lucide-react";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import SafeImage from "@/components/SafeImage";
 import { Button } from "@/components/ui/button";
-import { 
-  Hotel,
-  Users,
-  MapPin,
-  CheckIcon
-} from "lucide-react";
-import { Link } from "react-router-dom";
+import { useHotels } from "@/lib/queries";
+
+// Everything on this page describes how the product actually works; no invented history or numbers.
+const PROMISES = [
+  { icon: BadgeIndianRupee, title: "The full price, up front", text: "Room rate, discount, 18% GST and the ₹20 platform fee are itemised before you pay. The total you see is the total you're charged." },
+  { icon: CalendarX2, title: "Free cancellation window", text: "Cancel up to 48 hours before check-in for a full refund to the account you paid from. Every booking shows the exact deadline." },
+  { icon: Wallet, title: "Pay now or at the hotel", text: "Where a hotel allows it, pay a share online to hold the room and the rest when you arrive." },
+  { icon: MessageSquareQuote, title: "Reviews from real stays", text: "Only guests who completed a stay can review it, and only if they choose to share it publicly." },
+  { icon: FileText, title: "GST invoices for work trips", text: "Add your company's GSTIN at checkout and the invoice shows CGST and SGST, or IGST across states." },
+  { icon: ShieldCheck, title: "Secure payments", text: "Payments go through Razorpay with UPI, cards, netbanking or wallets. We never see or store your card details." },
+];
+
+const STEPS = [
+  { title: "Search your dates", text: "Pick a city and dates. Every hotel and room shows live availability and the total for your stay." },
+  { title: "Choose a room", text: "Compare photos, capacity, house rules and the nightly price, including weekend and festival rates." },
+  { title: "Book and relax", text: "Pay securely, get your confirmation by email, and change dates or cancel from My bookings." },
+];
 
 const About = () => {
+  usePageMeta("Our story", "Why StayAweigh shows the full price with GST up front, and how booking with us works.");
+  const hotels = useHotels();
+  const hotelCount = hotels.data?.length ?? 0;
+  const cityCount = new Set((hotels.data ?? []).map((hotel) => hotel.city)).size;
+  const cover = hotels.data?.find((hotel) => hotel.image)?.image;
+
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex min-h-screen flex-col bg-white">
       <Header />
-      <main className="flex-grow">
-        {/* Hero Section */}
-        <section className="bg-gradient-to-r from-hotel-blue to-hotel-dark-blue text-white py-16">
-          <div className="container mx-auto px-4 text-center">
-            <h1 className="text-4xl md:text-5xl font-bold mb-4">About StayAweigh</h1>
-            <p className="text-xl max-w-2xl mx-auto opacity-90">
-              Connecting travelers with exceptional accommodations since 2015.
-            </p>
-          </div>
-        </section>
-        
-        {/* Our Story */}
-        <section className="py-16 px-4">
-          <div className="container mx-auto">
-            <div className="flex flex-col md:flex-row items-center gap-12">
-              <div className="md:w-1/2">
-                <img 
-                  src="https://images.unsplash.com/photo-1566073771259-6a8506099945?q=80&w=2070&auto=format&fit=crop" 
-                  alt="Luxury hotel view" 
-                  className="rounded-lg shadow-lg"
-                />
-              </div>
-              <div className="md:w-1/2">
-                <h2 className="text-3xl font-bold text-hotel-blue mb-6">Our Story</h2>
-                <p className="text-gray-600 mb-6">
-                  Founded in 2015, StayAweigh began with a simple mission: to help travelers find the perfect accommodations 
-                  that match their unique preferences and budgets. What started as a small startup in San Francisco has grown 
-                  into a trusted platform connecting millions of travelers with exceptional hotels around the world.
-                </p>
-                <p className="text-gray-600 mb-6">
-                  Our founders, avid travelers themselves, were frustrated with the impersonal nature of existing booking platforms. 
-                  They envisioned a service that would focus on personalization and curated experiences, ensuring that every stay 
-                  is memorable for the right reasons.
-                </p>
-                <p className="text-gray-600">
-                  Today, we partner with over 10,000 hotels globally, from boutique gems to luxury resorts, all carefully 
-                  selected to meet our stringent quality standards.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-        
-        {/* Our Values */}
-        <section className="py-16 px-4 bg-hotel-light-gray">
-          <div className="container mx-auto">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-bold text-hotel-blue mb-4">Our Values</h2>
-              <p className="text-gray-600 max-w-2xl mx-auto">
-                At the heart of our business are core principles that guide every decision we make.
+      <main className="flex-1">
+        {/* Intro */}
+        <section className="border-b bg-gray-50">
+          <div className="container mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
+            <div>
+              <span className="travel-kicker">OUR STORY</span>
+              <h1 className="mt-3 text-4xl font-semibold leading-tight tracking-tight text-hotel-ink md:text-5xl">
+                Hotel booking without the surprise at checkout.
+              </h1>
+              <p className="mt-5 max-w-xl text-lg leading-8 text-gray-600">
+                Too many booking sites show a low nightly rate, then add taxes and fees on the last screen. StayAweigh shows the whole
+                price, GST included, from the moment you pick your dates, so the number you compare is the number you pay.
               </p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <Button asChild size="lg" className="bg-hotel-blue hover:bg-hotel-dark-blue"><Link to="/hotels">Find a stay <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
+                <Button asChild size="lg" variant="outline"><Link to="/help">How booking works</Link></Button>
+              </div>
             </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              <div className="bg-white p-8 rounded-lg shadow-sm text-center">
-                <div className="w-16 h-16 bg-hotel-light-blue rounded-full flex items-center justify-center mx-auto mb-6">
-                  <Users className="h-8 w-8 text-hotel-blue" />
+            <div className="relative">
+              <SafeImage size={960} src={cover} alt="" className="aspect-[4/3] w-full rounded-2xl object-cover shadow-lg" />
+              {hotelCount > 0 && (
+                <div className="absolute -bottom-5 left-5 flex gap-6 rounded-xl border bg-white px-5 py-3 shadow-md">
+                  <div><p className="text-2xl font-semibold tabular-nums text-hotel-ink">{hotelCount}</p><p className="text-xs text-gray-600">hotels to book</p></div>
+                  <div><p className="text-2xl font-semibold tabular-nums text-hotel-ink">{cityCount}</p><p className="text-xs text-gray-600">{cityCount === 1 ? "city" : "cities"} across India</p></div>
                 </div>
-                <h3 className="text-xl font-semibold text-hotel-blue mb-4">Customer First</h3>
-                <p className="text-gray-600">
-                  We prioritize our customers' needs above all else, striving to provide exceptional service 
-                  and personalized experiences that exceed expectations.
-                </p>
-              </div>
-              
-              <div className="bg-white p-8 rounded-lg shadow-sm text-center">
-                <div className="w-16 h-16 bg-hotel-light-blue rounded-full flex items-center justify-center mx-auto mb-6">
-                  <CheckIcon className="h-8 w-8 text-hotel-blue" />
-                </div>
-                <h3 className="text-xl font-semibold text-hotel-blue mb-4">Quality & Trust</h3>
-                <p className="text-gray-600">
-                  We maintain high standards for all our hotel partners and build trust through transparent 
-                  practices, honest reviews, and reliable service.
-                </p>
-              </div>
-              
-              <div className="bg-white p-8 rounded-lg shadow-sm text-center">
-                <div className="w-16 h-16 bg-hotel-light-blue rounded-full flex items-center justify-center mx-auto mb-6">
-                  <MapPin className="h-8 w-8 text-hotel-blue" />
-                </div>
-                <h3 className="text-xl font-semibold text-hotel-blue mb-4">Local Connections</h3>
-                <p className="text-gray-600">
-                  We believe in supporting local communities and helping travelers connect 
-                  meaningfully with their destinations through authentic experiences.
-                </p>
-              </div>
+              )}
             </div>
           </div>
         </section>
-        
-        {/* Our Team */}
-        <section className="py-16 px-4">
-          <div className="container mx-auto">
-            <div className="text-center mb-12">
-              <h2 className="text-3xl font-bold text-hotel-blue mb-4">Meet Our Leadership Team</h2>
-              <p className="text-gray-600 max-w-2xl mx-auto">
-                The passionate individuals behind StayAweigh who work tirelessly to bring you exceptional travel experiences.
-              </p>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {[
-                {
-                  name: "Alexandra Chen",
-                  title: "Chief Executive Officer",
-                  image: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=1976&auto=format&fit=crop"
-                },
-                {
-                  name: "Marcus Williams",
-                  title: "Chief Technology Officer",
-                  image: "https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=1974&auto=format&fit=crop"
-                },
-                {
-                  name: "Sophia Rodriguez",
-                  title: "Chief Marketing Officer",
-                  image: "https://images.unsplash.com/photo-1580489944761-15a19d654956?q=80&w=1961&auto=format&fit=crop"
-                },
-                {
-                  name: "David Kim",
-                  title: "Chief Operations Officer",
-                  image: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?q=80&w=1974&auto=format&fit=crop"
-                }
-              ].map((member, index) => (
-                <div key={index} className="text-center">
-                  <div className="w-48 h-48 mx-auto mb-4 overflow-hidden rounded-full">
-                    <img 
-                      src={member.image} 
-                      alt={member.name} 
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <h3 className="text-xl font-semibold text-hotel-blue mb-1">{member.name}</h3>
-                  <p className="text-gray-600">{member.title}</p>
-                </div>
+
+        {/* Promises */}
+        <section className="container mx-auto max-w-6xl px-4 py-16 md:py-20" aria-labelledby="promises-heading">
+          <div className="max-w-2xl">
+            <span className="travel-kicker">WHAT WE PROMISE</span>
+            <h2 id="promises-heading" className="mt-3 text-3xl font-semibold tracking-tight text-hotel-ink md:text-4xl">Clear prices, flexible plans, honest reviews.</h2>
+          </div>
+          <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {PROMISES.map(({ icon: Icon, title, text }) => (
+              <article key={title} className="rounded-xl border p-6">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-hotel-light-blue text-hotel-blue"><Icon className="h-5 w-5" aria-hidden /></span>
+                <h3 className="mt-4 font-semibold text-hotel-ink">{title}</h3>
+                <p className="mt-2 text-sm leading-6 text-gray-600">{text}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section className="border-y bg-gray-50" aria-labelledby="steps-heading">
+          <div className="container mx-auto max-w-6xl px-4 py-16 md:py-20">
+            <span className="travel-kicker">HOW IT WORKS</span>
+            <h2 id="steps-heading" className="mt-3 text-3xl font-semibold tracking-tight text-hotel-ink md:text-4xl">From search to check-in in three steps.</h2>
+            <ol className="mt-10 grid gap-6 md:grid-cols-3">
+              {STEPS.map((step, index) => (
+                <li key={step.title} className="rounded-xl bg-white p-6 shadow-sm">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-hotel-blue text-sm font-semibold text-white">{index + 1}</span>
+                  <h3 className="mt-4 font-semibold text-hotel-ink">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-gray-600">{step.text}</p>
+                </li>
               ))}
-            </div>
+            </ol>
           </div>
         </section>
-        
-        {/* Call to Action */}
-        <section className="py-16 px-4 bg-hotel-blue text-white">
-          <div className="container mx-auto text-center">
-            <h2 className="text-3xl font-bold mb-6">Ready to Find Your Perfect Stay?</h2>
-            <p className="text-xl mb-8 max-w-2xl mx-auto">
-              Join thousands of satisfied travelers who have discovered their ideal accommodations through StayAweigh.
-            </p>
-            <div className="flex justify-center space-x-4">
-              <Link to="/hotels">
-                <Button className="bg-white text-hotel-blue hover:bg-gray-100">
-                  <Hotel className="mr-2 h-4 w-4" />
-                  Browse Hotels
-                </Button>
-              </Link>
-              <Link to="/contact">
-                <Button variant="outline" className="border-white text-white hover:bg-hotel-dark-blue">
-                  Contact Us
-                </Button>
-              </Link>
+
+        {/* Closing */}
+        <section className="container mx-auto max-w-6xl px-4 py-16 md:py-20">
+          <div className="flex flex-col items-start justify-between gap-6 rounded-2xl bg-hotel-ink px-8 py-10 text-white md:flex-row md:items-center">
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Ready to plan your next stay?</h2>
+              <p className="mt-2 text-white/80">Search by city and dates and see the full price before you book.</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg" className="bg-white text-hotel-ink hover:bg-white/90"><Link to="/hotels"><Search className="mr-2 h-4 w-4" />Browse hotels</Link></Button>
+              <Button asChild size="lg" variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"><Link to="/contact">Contact us</Link></Button>
             </div>
           </div>
         </section>

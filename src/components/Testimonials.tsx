@@ -31,10 +31,10 @@ const testimonials = [
 
 const Testimonials = () => {
   return (
-    <section className="py-12 px-4">
+    <section className="travel-testimonials py-16 px-4">
       <div className="container mx-auto">
         <div className="text-center mb-12">
-          <h2 className="text-2xl md:text-3xl font-semibold text-hotel-blue mb-3">What Our Guests Say</h2>
+          <h2 className="text-2xl md:text-3xl font-semibold text-hotel-ink mb-3">What Our Guests Say</h2>
           <p className="text-gray-600 max-w-2xl mx-auto">Hear from travelers who have experienced our exceptional hospitality.</p>
         </div>
         

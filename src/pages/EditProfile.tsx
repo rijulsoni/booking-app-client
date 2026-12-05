@@ -1,3 +1,5 @@
+import { usePageMeta } from "@/hooks/use-page-meta";
+import { useAppDispatch } from "@/redux/hooks";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -22,22 +24,24 @@ import {
     ImagePlus,
     Loader,
 } from "lucide-react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store/store";
 import { editUserProfile, fetchUser } from "@/redux/slices/userSlice";
 
 const EditProfile = () => {
+  usePageMeta("Edit profile");
     const navigate = useNavigate();
     const { toast } = useToast();
-    const dispatch = useDispatch();
-    const { userInfo , loading } = useSelector((state: RootState) => state.user);
+    const dispatch = useAppDispatch();
+    const { userInfo, status } = useSelector((state: RootState) => state.user);
+    const loading = status === "loading";
 
     const [formData, setFormData] = useState(() => ({
         name: userInfo?.name || "",
         email: userInfo?.email || "",
         mobile_number: userInfo?.mobile_number || "",
         bio: userInfo?.bio || "",
-        profile_image: userInfo?.profile_image || "",
+        profile_image: userInfo?.profile_picture_url || "",
     }));
 
     const handleChange = (

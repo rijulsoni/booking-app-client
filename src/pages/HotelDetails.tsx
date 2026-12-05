@@ -1,78 +1,54 @@
-
+import { usePageMeta } from "@/hooks/use-page-meta";
+import { nightlyRate } from "@/lib/money";
+import { format } from "date-fns";
 import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
-import { toast } from "sonner";
+import { useHotel, useRooms } from "@/lib/queries";
+import { useStayParams } from "@/lib/stay";
+import { useParams, Link, useSearchParams } from "react-router-dom";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CalendarIcon, CheckIcon, MapPin, Star, Users, ArrowLeft, Images } from "lucide-react";
-import { format } from "date-fns";
-import { cn } from "@/lib/utils";
-import { useDispatch, useSelector } from "react-redux";
-import { fetchHotel } from "@/redux/slices/hotelsSlice";
-import { RootState } from "@/redux/store/store";
-import GalleryModal from "@/components/GalleryModal";
-import { fetchAllRooms } from "@/redux/slices/allRoomsSlice";
-import { all } from "axios";
+import { ArrowLeft } from "lucide-react";
 import BookingForm from "@/components/BookingForm";
 import HotelHeader from "@/components/HotelHeader";
 import HotelGallery from "@/components/HotelGallery";
 import HotelInfoTabs from "@/components/HotelInfoTabs";
+import { trackHotelView } from "@/lib/guest-lists";
+import HotelLocationMap from "@/components/HotelLocationMap";
+import GuestReviews from "@/components/GuestReviews";
 
 const HotelDetails = () => {
   const { id } = useParams();
-  const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
-  const [checkIn, setCheckIn] = useState<Date>();
-  const [checkOut, setCheckOut] = useState<Date>();
-  const [guests, setGuests] = useState("1");
-  const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [searchParams] = useSearchParams();
+  const [selectedRoom, setSelectedRoom] = useState<string | null>(() => searchParams.get("room"));
+  // Dates and guests live in the URL, so they arrive from search and travel on to the room page.
+  const { checkIn, checkOut, guests, setCheckIn, setCheckOut, setGuests, query: stayLink } = useStayParams();
+  const hotelListParams = new URLSearchParams();
+  const destination = searchParams.get("destination");
+  if (destination) hotelListParams.set("destination", destination);
+  if (stayLink) new URLSearchParams(stayLink.slice(1)).forEach((value, key) => hotelListParams.set(key, value));
+  const hotelListQuery = hotelListParams.toString();
+  const hotelListUrl = `/hotels${hotelListQuery ? `?${hotelListQuery}` : ""}`;
 
-  const dispatch = useDispatch();
-  const { hotel, amenities, loading, error } = useSelector((state: RootState) => state.hotel);
-  const { rooms } = useSelector((state: RootState) => state.allRooms)
-  console.log(hotel)
+  const hotelQuery = useHotel(id);
+  useEffect(() => { if (id) trackHotelView(id); }, [id]);
+  const hotel = hotelQuery.data?.hotel ?? null;
+  const amenities = hotelQuery.data?.amenities ?? null;
+  const loading = hotelQuery.isPending && Boolean(id);
+  const error = hotelQuery.isError;
+  usePageMeta(
+    hotel ? `${hotel.name}, ${hotel.city}` : hotelQuery.isError ? "Stay not found" : undefined,
+    hotel ? `${hotel.name} in ${hotel.city}, ${hotel.state}. ${hotel.description ?? ""}` : undefined,
+    hotel?.image
+  );
 
-  useEffect(() => {
-    const fetchHotelById = async () => {
-      await Promise.all([
-        dispatch(fetchHotel(id)).unwrap(),
-        dispatch(fetchAllRooms(id)).unwrap(),
-      ]);
-    };
+  // Room availability is for the dates the guest picked (tonight until they pick).
+  const stay = checkIn && checkOut && checkOut > checkIn ? [format(checkIn, "yyyy-MM-dd"), format(checkOut, "yyyy-MM-dd")] : null;
+  const roomsQuery = useRooms(id, stay?.[0], stay?.[1]);
+  const rooms = roomsQuery.data ?? [];
 
-    fetchHotelById();
-  }, [id]);
-console.log(rooms)
-  const handleBooking = () => {
-    if (!selectedRoom || !checkIn || !checkOut) {
-      toast.error("Please select room, check-in and check-out dates");
-      return;
-    }
-    console.log(rooms)
-
-    const selectedRoomDetails = rooms?.find((room: any) => room._id === selectedRoom);
-
-
-    // In a real app, this would send data to an API
-    toast.success(`Booking successful! ${selectedRoomDetails?.name} has been reserved.`);
-
-    // Redirect to a confirmation page (would be implemented in a real app)
-    console.log("Booking details:", {
-      hotelId: hotel?.id,
-      roomId: selectedRoom,
-      roomName: selectedRoomDetails?.name,
-      checkIn: format(checkIn, "MMM dd, yyyy"),
-      checkOut: format(checkOut, "MMM dd, yyyy"),
-      guests,
-      totalPrice: selectedRoomDetails?.price *
-        Math.max(1, Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)))
-    });
-  };
-  const startingPrice = rooms?.length > 0 ? Math.min(...rooms.map((room: Room) => room.price)) : null;
+  const bookableRooms = stay ? rooms.filter((room) => room.availability) : rooms;
+  const startingPrice = bookableRooms.length > 0 ? Math.min(...bookableRooms.map((room) => nightlyRate(room.price, room.discount))) : null;
   if (loading) {
     return (
       <div className="flex flex-col min-h-screen">
@@ -97,14 +73,14 @@ console.log(rooms)
         <Header />
         <main className="flex-grow container mx-auto px-4 py-8">
           <div className="text-center py-12">
-            <h2 className="text-2xl font-semibold text-hotel-blue mb-4">Hotel Not Found</h2>
-            <p className="text-gray-600 mb-6">The hotel you're looking for doesn't exist or has been removed.</p>
-            <Link to="/hotels">
-              <Button className="bg-hotel-blue hover:bg-hotel-dark-blue">
+            <h2 className="text-2xl font-semibold text-hotel-ink mb-4">{error ? "We couldn’t load this stay" : "Stay not found"}</h2>
+            <p className="text-gray-600 mb-6">{error ? "Please try again in a moment, or browse other available stays." : "This stay may have been removed. Browse other available stays instead."}</p>
+            <Button asChild className="bg-hotel-blue hover:bg-hotel-dark-blue">
+              <Link to="/hotels">
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                Back to Hotels
-              </Button>
-            </Link>
+                Browse stays
+              </Link>
+            </Button>
           </div>
         </main>
         <Footer />
@@ -112,21 +88,12 @@ console.log(rooms)
     );
   }
 
-  const calculateTotalPrice = () => {
-    if (!selectedRoom || !checkIn || !checkOut) return null;
-
-    const selectedRoomDetails = rooms?.find((room: any) => room._id === selectedRoom);
-    const nights = Math.max(1, Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)));
-
-    return selectedRoomDetails?.price * nights;
-  };
-
   return (
     <div className="flex flex-col min-h-screen">
       <Header />
       <main className="flex-grow">
-        <div className="container mx-auto px-4 py-6">
-          <Link to="/hotels" className="inline-flex items-center text-hotel-blue hover:underline mb-6">
+        <div className="container mx-auto px-4 py-4 md:py-6">
+          <Link to={hotelListUrl} className="mb-4 inline-flex items-center text-sm text-hotel-blue hover:underline">
             <ArrowLeft className="h-4 w-4 mr-1" />
             Back to all hotels
           </Link>
@@ -137,15 +104,14 @@ console.log(rooms)
           {/* Hotel Gallery */}
           <HotelGallery hotel={hotel} />
 
-
-
-          <div className="flex flex-col lg:flex-row gap-8">
-            {/* Hotel Info */}
-            <HotelInfoTabs selectedRoom={selectedRoom} setSelectedRoom={setSelectedRoom} hotel={hotel} amenities={amenities} rooms={rooms} />
-
-            {/* Booking Form */}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+            {/* Put booking first on mobile; keep it beside hotel details on desktop. */}
             <BookingForm
+              className="order-1 lg:order-2"
               rooms={rooms}
+              roomsPending={roomsQuery.isPending}
+              roomsError={roomsQuery.isError}
+              onRetryRooms={() => roomsQuery.refetch()}
               selectedRoom={selectedRoom}
               setSelectedRoom={setSelectedRoom}
               checkIn={checkIn}
@@ -157,7 +123,22 @@ console.log(rooms)
               hotelId={id}
               hotelName={hotel?.name}
             />
+            <HotelInfoTabs
+              datesChosen={Boolean(stay)}
+              stayLink={hotelListQuery ? `?${hotelListQuery}` : ""}
+              className="order-2 min-w-0 lg:order-1"
+              selectedRoom={selectedRoom}
+              setSelectedRoom={setSelectedRoom}
+              hotel={hotel}
+              amenities={amenities}
+              rooms={rooms}
+              roomsPending={roomsQuery.isPending}
+              roomsError={roomsQuery.isError}
+              onRetryRooms={() => roomsQuery.refetch()}
+            />
           </div>
+          <GuestReviews hotelId={hotel._id} />
+          <HotelLocationMap hotel={hotel} />
         </div>
       </main>
       <Footer />
@@ -166,26 +147,3 @@ console.log(rooms)
 };
 
 export default HotelDetails;
-//     reviews: [
-  //       {
-  //         id: 1,
-  //         user: "Sarah J.",
-  //         rating: 5,
-  //         comment: "Absolutely stunning property with amazing service. The views are breathtaking and the spa treatments were excellent.",
-  //         date: "March 15, 2025"
-  //       },
-  //       {
-  //         id: 2,
-  //         user: "Michael T.",
-  //         rating: 4,
-  //         comment: "Beautiful hotel with great amenities. The only downside was the restaurant was a bit overpriced for the quality.",
-  //         date: "February 20, 2025"
-  //       },
-  //       {
-  //         id: 3,
-  //         user: "Emma L.",
-  //         rating: 5,
-  //         comment: "Perfect getaway for our anniversary. Staff went above and beyond to make our stay special.",
-  //         date: "January 5, 2025"
-  //       }
-  //     ]

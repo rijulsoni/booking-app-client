@@ -1,7 +1,9 @@
+import { usePageMeta } from "@/hooks/use-page-meta";
 import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
 
 const NotFound = () => {
+  usePageMeta("Page not found");
   const location = useLocation();
 
   useEffect(() => {

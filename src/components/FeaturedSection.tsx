@@ -1,73 +1,45 @@
-import { useEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
-import { ChevronRight } from "lucide-react"
-import { useDispatch, useSelector } from "react-redux"
-import { AppDispatch, RootState } from "@/redux/store/store"
-import { fetchFeaturedHotels } from "@/redux/slices/featuredHotelSlice"
-import HotelCard from "./HotelCard"
-import { Skeleton } from "@/components/ui/skeleton"
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import HotelCard from "./HotelCard";
+import { useFeaturedHotels, useHotels } from "@/lib/queries";
 
 const FeaturedSection = () => {
-  const [showAll, setShowAll] = useState(false)
-  const dispatch = useDispatch<AppDispatch>()
-  const { featuredHotels, loading, error } = useSelector((state: RootState) => state.featuredHotels)
+  const [showAll, setShowAll] = useState(false);
+  const featured = useFeaturedHotels();
+  const all = useHotels();
+  const featuredHotels = featured.data ?? [];
+  const hotels = all.data ?? [];
+  const isLoading = featured.isPending || all.isPending;
+  const hasFeaturedHotels = Boolean(featuredHotels.length);
+  const stays = hasFeaturedHotels ? featuredHotels : hotels;
+  const displayHotels = showAll ? stays : stays.slice(0, 3);
 
-  const displayHotels = showAll ? featuredHotels : featuredHotels.slice(0, 3)
-
-  useEffect(() => {
-    dispatch(fetchFeaturedHotels()) 
-  }, [dispatch])
-
-  const renderSkeletons = () =>
-    Array.from({ length: 3 }).map((_, index) => (
-      <div
-        key={index}
-        className="border border-gray-200 rounded-lg overflow-hidden shadow-sm"
-      >
-        <Skeleton className="h-48 w-full" />
-        <div className="p-4 space-y-3">
-          <Skeleton className="h-6 w-2/3" />
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-1/2" />
-        </div>
-      </div>
-    ))
 
   return (
-    <section className="py-12 px-4">
-      <div className="container mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <h2 className="text-2xl md:text-3xl font-semibold text-hotel-blue">
-            Featured Properties
-          </h2>
-          {!loading && featuredHotels?.length > 3 && (
-            <Button
-              variant="link"
-              className="text-hotel-blue flex items-center"
-              onClick={() => setShowAll(!showAll)}
-            >
-              {showAll ? "Show Less" : "View All"}{" "}
-              <ChevronRight className="h-4 w-4 ml-1" />
-            </Button>
-          )}
+    <section className="travel-stays" id="stays">
+      <div className="travel-section-heading">
+        <div>
+          <span className="travel-kicker">A GOOD PLACE TO START</span>
+          <h2>{hasFeaturedHotels ? "Stays worth the trip." : "Find your next favorite stay."}</h2>
+          <p>{hasFeaturedHotels ? "Handpicked places with a little something extra." : "Explore available stays and find the right place for your trip."}</p>
         </div>
-
-        {error && (
-          <p className="text-red-500 text-center font-medium mb-4">
-            {error}
-          </p>
-        )}
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {loading
-            ? renderSkeletons()
-            : displayHotels.map((hotel) => (
-                <HotelCard key={hotel._id} {...hotel} />
-              ))}
-        </div>
+        <Link className="travel-text-link" to="/hotels">See all stays <ArrowRight size={16} /></Link>
       </div>
-    </section>
-  )
-}
 
-export default FeaturedSection
+      <div className="travel-stays__grid">
+        {isLoading && !stays.length ? Array.from({ length: 3 }).map((_, index) => (
+          <div className="travel-stay-skeleton" key={index}><Skeleton className="h-64 w-full rounded-2xl" /><Skeleton className="mt-4 h-5 w-2/3" /><Skeleton className="mt-2 h-4 w-1/2" /></div>
+        )) : displayHotels.map((hotel) => <HotelCard key={hotel._id} {...hotel} />)}
+        {!isLoading && !stays.length && <p className="travel-stays__empty">No stays are available right now. Please check back soon.</p>}
+      </div>
+      {stays.length > 3 && !isLoading && (
+        <div className="travel-stays__more"><Button variant="outline" className="travel-outline-button" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer stays" : "Show more stays"}</Button></div>
+      )}
+    </section>
+  );
+};
+
+export default FeaturedSection;

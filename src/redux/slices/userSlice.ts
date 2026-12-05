@@ -1,44 +1,45 @@
-import api from '@/lib/api';
-import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit';
+import api from "@/lib/api";
+import { errorMessage, markSignedIn, markSignedOut } from "@/lib/auth";
+import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 
+export type UserRole = "client" | "hotel_admin" | "super_admin";
 
-interface User {
-  id: number;
+export interface User {
+  _id: string;
   name: string;
   email: string;
-  mobile_number: string;
-  bio: string;
-  profile_image: string;
-  agreeToTerms?: boolean;
+  role: UserRole;
+  mobile_number?: string | null;
+  bio?: string | null;
+  profile_picture_url?: string | null;
+  email_verified?: boolean;
+  created_at?: string;
 }
 
 interface UserState {
   userInfo: User | null;
-  status: 'idle' | 'loading' | 'succeeded' | 'failed';
+  status: "idle" | "loading" | "succeeded" | "failed";
   error: string | null;
 }
 
 const initialState: UserState = {
   userInfo: null,
-  status: 'idle',
+  status: "idle",
   error: null,
 };
 
+export const isAdmin = (user: User | null | undefined) =>
+  user?.role === "hotel_admin" || user?.role === "super_admin";
 
-export const loginUser = createAsyncThunk<
-  User,
-  { email: string; password: string },
-  { rejectValue: string }
->(
-  'user/loginUser',
+export const loginUser = createAsyncThunk<User, { email: string; password: string }, { rejectValue: string }>(
+  "user/loginUser",
   async (credentials, { rejectWithValue }) => {
     try {
-      const response = await api.post<User>('/login', { user: credentials });
-      return response.data;
-    } catch (error: any) {
-      return rejectWithValue(
-        error.response?.data?.error || 'Failed to login'
-      );
+      const { data } = await api.post<{ user: User }>("/login", { user: credentials });
+      markSignedIn();
+      return data.user;
+    } catch (error) {
+      return rejectWithValue(errorMessage(error, "Failed to login"));
     }
   }
 );
@@ -47,160 +48,111 @@ export const signupUser = createAsyncThunk<
   User,
   { name: string; email: string; password: string; password_confirmation?: string },
   { rejectValue: string }
->(
-  'user/signupUser',
-  async (userData, { rejectWithValue }) => {
-    try {
-      const response = await api.post<User>('/users', { user: userData });
-      return response.data;
-    } catch (error: any) {
-      console.error('Signup error:', error.response);
-      if (error.response?.status === 409) {
-        return rejectWithValue(
-          error.response?.data?.error || 'User with this email already exists'
-        );
-      }
-      return rejectWithValue(
-        error.response?.data?.error || 'Failed to sign up'
-      );
-    }
+>("user/signupUser", async (userData, { rejectWithValue }) => {
+  try {
+    const { data } = await api.post<User>("/users", { user: userData });
+    return data;
+  } catch (error) {
+    return rejectWithValue(errorMessage(error, "Failed to sign up"));
   }
-);
+});
 
-export const fetchUser = createAsyncThunk<
-  User,
-  void,
-  { rejectValue: string }
->(
-  'user/fetchUser',
+/** Revokes the token on the server (all devices), then forgets it here even if the call fails. */
+export const signOut = createAsyncThunk("user/signOut", async (_, { dispatch }) => {
+  try {
+    await api.delete("/logout");
+  } catch {
+    // already invalid or offline: signing out locally is enough
+  }
+  dispatch(userSlice.actions.logoutUser());
+});
+
+export const fetchUser = createAsyncThunk<User, void, { rejectValue: string }>(
+  "user/fetchUser",
   async (_, { rejectWithValue }) => {
     try {
-      const response = await api.get<User>('/profile');
-      return response.data;
-    } catch (error: any) {
-      console.error('Fetch user error:', error.response);
-      return rejectWithValue(
-        error.response?.data?.error || 'Failed to fetch user'
-      );
+      const { data } = await api.get<User>("/profile");
+      return data;
+    } catch (error) {
+      return rejectWithValue(errorMessage(error, "Failed to fetch user"));
     }
   }
 );
 
 export const editUserProfile = createAsyncThunk<
   User,
-  Partial<User>,
+  Partial<User> & { id: string },
   { rejectValue: string }
->(
-  'user/editUserProfile',
-  async (updatedData, { rejectWithValue }) => {
+>("user/editUserProfile", async ({ id, ...updates }, { rejectWithValue }) => {
+  try {
+    const { data } = await api.put<{ user: User }>(`/users/${id}`, { user: updates });
+    return data.user;
+  } catch (error) {
+    return rejectWithValue(errorMessage(error, "Failed to update profile"));
+  }
+});
+
+export const updateProfileImage = createAsyncThunk<User, FormData, { rejectValue: string }>(
+  "user/updateProfileImage",
+  async (formData, { rejectWithValue }) => {
     try {
-      const response = await api.put<User>(`/users/${updatedData.id}`, { user: updatedData });
-      return response.data;
-    } catch (error: any) {
-      console.error('Edit profile error:', error.response);
-      return rejectWithValue(
-        error.response?.data?.error || 'Failed to update profile'
-      );
+      const { data } = await api.patch<{ user: User }>("/users/update_avatar", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      return data.user;
+    } catch (error) {
+      return rejectWithValue(errorMessage(error, "Failed to update profile image"));
     }
   }
 );
 
-export const updateProfileImage = createAsyncThunk(
-  'user/updateProfileImage',
-  async (formData: FormData, { rejectWithValue }) => {
-    try {
-      const response = await api.patch<User>('/users/update_avatar', formData,{
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-      console.log(response.data)
-      return response.data;
-    } catch (error: any) {
-      console.error('Update profile image error:', error.response);
-      return rejectWithValue(
-        error.response?.data?.error || 'Failed to update profile image'
-      );
-    }
-  }
-)
-
-
 const userSlice = createSlice({
-  name: 'user',
+  name: "user",
   initialState,
   reducers: {
     logoutUser(state) {
       state.userInfo = null;
       state.error = null;
-      state.status = 'idle';
-      localStorage.removeItem('user');
+      state.status = "idle";
+      markSignedOut();
     },
     resetError(state) {
       state.error = null;
     },
-
   },
   extraReducers: (builder) => {
-    builder
-      // Login cases
-      .addCase(loginUser.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-      })
-      .addCase(loginUser.fulfilled, (state, action: PayloadAction<User>) => {
-        state.status = 'succeeded';
-        state.userInfo = action.payload.user;
-        localStorage.setItem('user', JSON.stringify(action.payload.token));
-      })
-      .addCase(loginUser.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload || 'Something went wrong';
-      })
-      // Signup cases
-      .addCase(signupUser.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-      })
-      .addCase(signupUser.fulfilled, (state, action: PayloadAction<User>) => {
-        state.status = 'succeeded';
-        state.userInfo = action.payload;
+    // Every thunk that resolves to a User shares the same loading/success/failure handling.
+    for (const thunk of [loginUser, fetchUser, editUserProfile, updateProfileImage]) {
+      builder
+        .addCase(thunk.pending, (state) => {
+          state.status = "loading";
+          state.error = null;
+        })
+        .addCase(thunk.fulfilled, (state, action) => {
+          state.status = "succeeded";
+          state.userInfo = action.payload;
+        })
+        .addCase(thunk.rejected, (state, action) => {
+          state.status = "failed";
+          state.error = action.payload ?? "Something went wrong";
+        });
+    }
 
+    // Signing up does not log the user in; they are sent to the sign-in page.
+    builder
+      .addCase(signupUser.pending, (state) => {
+        state.status = "loading";
+        state.error = null;
+      })
+      .addCase(signupUser.fulfilled, (state) => {
+        state.status = "idle";
       })
       .addCase(signupUser.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload || 'Something went wrong';
-      })
-      // Fetch user cases
-      .addCase(fetchUser.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-      })
-      .addCase(fetchUser.fulfilled, (state, action: PayloadAction<User>) => {
-        state.status = 'succeeded';
-        state.userInfo = action.payload;
-
-      })
-      .addCase(fetchUser.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload || 'Failed to fetch user';
-      })
-      .addCase(editUserProfile.pending, (state) => {
-        state.status = 'loading';
-        state.error = null;
-      })
-      .addCase(editUserProfile.fulfilled, (state, action: PayloadAction<User>) => {
-        state.status = 'succeeded';
-        state.userInfo = action.payload.user;
-      })
-      .addCase(editUserProfile.rejected, (state, action) => {
-        state.status = 'failed';
-        state.error = action.payload || 'Failed to update profile';
-      })
+        state.status = "failed";
+        state.error = action.payload ?? "Something went wrong";
+      });
   },
 });
 
-
 export const { logoutUser, resetError } = userSlice.actions;
 export default userSlice.reducer;
-

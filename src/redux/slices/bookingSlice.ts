@@ -1,50 +1,45 @@
-import { createSlice, PayloadAction } from '@reduxjs/toolkit'
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import type { Quote } from "@/lib/quote";
 
-interface BookingState {
-    hotelName: string | null;
-    hotelId: string | null;
-    roomId: string | null;
-    roomName: string | null;
-    checkIn: Date | null;
-    checkOut: Date | null;
-    guests: string;
-    roomPrice: number | null;
-    nights: number | null;
-    totalPrice: string | null;
-    roomType: string | null;
-    roomImage: string | null;
-    gst: string | null;
-    platformFee: string | null;
+/** The stay being checked out. Dates are "yyyy-MM-dd" strings so the store stays serialisable. */
+export interface BookingState {
+  hotelId: string | null;
+  hotelName: string | null;
+  roomId: string | null;
+  roomName: string | null;
+  roomType: string | null;
+  roomImage: string | null;
+  checkIn: string | null;
+  checkOut: string | null;
+  guests: string;
+  /** Server quote shown before payment; the server re-prices when the booking is created. */
+  quote: Quote | null;
 }
 
 const initialState: BookingState = {
-    hotelName: null,
-    hotelId: null,
-    roomId: null,
-    roomName: null,
-    checkIn: null,
-    checkOut: null,
-    guests: '1',
-    roomPrice: null,
-    nights: null,
-    totalPrice: null,
-    roomType: null,
-    roomImage: null,
-    gst: null,
-    platformFee: null,
+  hotelId: null,
+  hotelName: null,
+  roomId: null,
+  roomName: null,
+  roomType: null,
+  roomImage: null,
+  checkIn: null,
+  checkOut: null,
+  guests: "1",
+  quote: null,
 };
 
 const bookingSlice = createSlice({
-    name: 'booking',
-    initialState,
-    reducers: {
-        setBookingDetails(state, action: PayloadAction<Partial<BookingState>>) {
-            return { ...state, ...action.payload }
-        },
-        clearBooking(state) {
-            return initialState
-        },
+  name: "booking",
+  initialState,
+  reducers: {
+    setBookingDetails(state, action: PayloadAction<Partial<BookingState>>) {
+      return { ...state, ...action.payload };
     },
+    clearBooking() {
+      return initialState;
+    },
+  },
 });
 
 export const { setBookingDetails, clearBooking } = bookingSlice.actions;

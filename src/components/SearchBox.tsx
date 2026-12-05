@@ -1,13 +1,12 @@
+import { toast } from "sonner"
 import { useEffect, useState } from "react"
-import { useLocation, useNavigate } from "react-router-dom"
-import { useDispatch } from "react-redux"
+import { isValid } from "date-fns"
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import { stayQuery } from "@/lib/stay"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Calendar } from "@/components/ui/calendar"
-import { format } from "date-fns"
-import { CalendarIcon, Search } from "lucide-react"
-import { cn } from "@/lib/utils"
+import { MapPin, Search, Users } from "lucide-react"
+import StayDatePicker from "@/components/StayDatePicker"
 import {
   Select,
   SelectContent,
@@ -15,37 +14,46 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select"
-import { fetchAvailableRooms } from "@/redux/slices/searchHotelSlice"
 
 const SearchBox = () => {
   const location = useLocation()
   const navigate = useNavigate()
-  const dispatch = useDispatch()
+  const [searchParams] = useSearchParams()
+  const initialState = (location.state || {}) as { destination?: string; checkIn?: string | Date; checkOut?: string | Date; guests?: string | number }
+  const dateValue = (value?: string | Date | null) => {
+    if (!value) return undefined
+    const date = value instanceof Date ? value : new Date(value)
+    return isValid(date) ? date : undefined
+  }
 
-  const initialState = location.state || {}
+  const routeDestination = initialState.destination ?? searchParams.get("destination") ?? ""
+  const routeCheckInValue = initialState.checkIn ?? searchParams.get("check_in")
+  const routeCheckOutValue = initialState.checkOut ?? searchParams.get("check_out")
+  const routeCheckIn = dateValue(routeCheckInValue)
+  const routeCheckOut = dateValue(routeCheckOutValue)
+  const routeGuests = String(initialState.guests ?? searchParams.get("guests") ?? "1")
 
-  const [destination, setDestination] = useState(initialState.destination || "")
-  const [checkIn, setCheckIn] = useState<Date | undefined>(
-    initialState.checkIn ? new Date(initialState.checkIn) : undefined
-  )
-  const [checkOut, setCheckOut] = useState<Date | undefined>(
-    initialState.checkOut ? new Date(initialState.checkOut) : undefined
-  )
-  const [guests, setGuests] = useState(initialState.guests || "1")
+  const [destination, setDestination] = useState(routeDestination)
+  const [checkIn, setCheckIn] = useState<Date | undefined>(routeCheckIn)
+  const [checkOut, setCheckOut] = useState<Date | undefined>(routeCheckOut)
+  const [guests, setGuests] = useState(routeGuests)
+
+  useEffect(() => {
+    setDestination(routeDestination)
+    setCheckIn(dateValue(routeCheckInValue))
+    setCheckOut(dateValue(routeCheckOutValue))
+    setGuests(routeGuests)
+  }, [location.key, routeDestination, routeCheckInValue, routeCheckOutValue, routeGuests])
 
   const handleSearch = () => {
-    if (!destination || !checkIn || !checkOut || !guests) return
+    if (!destination.trim()) return toast.error("Where do you want to go? Enter a city.")
+    if (!checkIn || !checkOut) return toast.error("Pick your check-in and check-out dates.")
+    if (checkOut <= checkIn) return toast.error("Check-out must be after check-in.")
 
-    dispatch(
-      fetchAvailableRooms({
-        destination,
-        checkIn: checkIn.toISOString(),
-        checkOut: checkOut.toISOString(),
-        guests
-      })
-    )
-
-    navigate("/hotels", {
+    const params = new URLSearchParams()
+    params.set("destination", destination.trim())
+    const dates = stayQuery(checkIn, checkOut, guests)
+    navigate(`/hotels?${params.toString()}${dates ? `&${dates.slice(1)}` : ""}`, {
       state: {
         destination,
         checkIn,
@@ -57,78 +65,33 @@ const SearchBox = () => {
   }
 
   return (
-    <div className="bg-white p-6 rounded-xl shadow-lg max-w-4xl w-full mx-auto animate-fade-in">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="md:col-span-1">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Destination</label>
+    <div className="travel-search">
+      <div className="travel-search__fields">
+        <div className="travel-search__field travel-search__destination">
+          <label><MapPin size={15} /> Destination</label>
           <Input
-            placeholder="Where are you going?"
-            className="w-full text-black"
+            placeholder="Where do you want to go?"
+            className="travel-search__input"
             value={destination}
             onChange={(e) => setDestination(e.target.value)}
           />
         </div>
 
-        <div className="md:col-span-1">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Check-in</label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant={"outline"}
-                className={cn(
-                  "w-full justify-start text-left font-normal text-black",
-                  !checkIn && "text-muted-foreground"
-                )}
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {checkIn ? format(checkIn, "MMM dd, yyyy") : <span>Select date</span>}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0">
-              <Calendar
-                mode="single"
-                selected={checkIn}
-                onSelect={setCheckIn}
-                initialFocus
-                disabled={(date) => date < new Date()}
-              />
-            </PopoverContent>
-          </Popover>
-        </div>
+        <StayDatePicker
+          variant="search"
+          checkIn={checkIn}
+          checkOut={checkOut}
+          onChange={(from, to) => {
+            setCheckIn(from)
+            setCheckOut(to)
+          }}
+        />
 
-        <div className="md:col-span-1">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Check-out</label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant={"outline"}
-                className={cn(
-                  "w-full justify-start text-left font-normal text-black",
-                  !checkOut && "text-muted-foreground"
-                )}
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {checkOut ? format(checkOut, "MMM dd, yyyy") : <span>Select date</span>}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0">
-              <Calendar
-                mode="single"
-                selected={checkOut}
-                onSelect={setCheckOut}
-                initialFocus
-                className="text-black"
-                disabled={(date) => !checkIn || date <= checkIn || date < new Date()}
-              />
-            </PopoverContent>
-          </Popover>
-        </div>
-
-        <div className="md:col-span-1">
-          <label className="block text-sm font-medium text-gray-700 mb-1">Guests</label>
-          <div className="flex space-x-2">
+        <div className="travel-search__field travel-search__guests">
+          <label htmlFor="search-guests"><Users size={15} aria-hidden /> Guests</label>
+          <div className="travel-search__guest-row">
             <Select value={guests} onValueChange={setGuests}>
-              <SelectTrigger className="w-full text-black">
+              <SelectTrigger id="search-guests" className="travel-search__select">
                 <SelectValue placeholder="Select" />
               </SelectTrigger>
               <SelectContent>
@@ -140,7 +103,7 @@ const SearchBox = () => {
               </SelectContent>
             </Select>
             <Button
-              className="bg-hotel-blue hover:bg-hotel-dark-blue"
+              className="travel-search__submit"
               onClick={handleSearch}
             >
               <Search className="h-4 w-4 mr-2" />

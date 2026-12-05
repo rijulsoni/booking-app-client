@@ -1,27 +1,39 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
-import { Check, CalendarDays, MapPin, Phone } from "lucide-react";
+import { Check, CalendarDays, MapPin, Users } from "lucide-react";
 import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/dateFormat";
+import { formatPrice } from "@/lib/money";
 
 interface ConfirmationSectionProps {
   bookingNumber: string;
   hotelName: string;
-  checkIn: Date;
-  checkOut: Date;
+  roomName: string;
+  guests: number;
+  checkIn: string;
+  checkOut: string;
   guestName: string;
   email: string;
+  total: number;
+  /** What the guest still owes at the hotel (part-payment bookings). */
+  balanceDue?: number;
+  onDone: () => void;
 }
 
 export const ConfirmationSection: React.FC<ConfirmationSectionProps> = ({
   bookingNumber,
   hotelName,
+  roomName,
+  guests,
   checkIn,
   checkOut,
   guestName,
-  email
+  email,
+  total,
+  balanceDue = 0,
+  onDone,
 }) => {
   const navigate = useNavigate();
   
@@ -46,12 +58,12 @@ export const ConfirmationSection: React.FC<ConfirmationSectionProps> = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
       >
-        <h2 className="font-serif text-3xl text-hotel-primary mb-3">
+        <h2 className="text-3xl text-hotel-ink mb-3">
           Booking Confirmed!
         </h2>
         
         <Badge variant="outline" className="mb-6 bg-green-50 text-green-700 border-green-200 hover:bg-green-50">
-          Confirmation #{bookingNumber}
+          Booking ID {bookingNumber}
         </Badge>
         
         <p className="text-gray-600 mb-8 max-w-md mx-auto">
@@ -60,14 +72,14 @@ export const ConfirmationSection: React.FC<ConfirmationSectionProps> = ({
       </motion.div>
       
       <motion.div 
-        className="bg-hotel-light rounded-lg p-6 max-w-md mx-auto mb-8 border border-hotel-primary/10 shadow-sm"
+        className="bg-hotel-light-blue rounded-lg p-6 max-w-md mx-auto mb-8 border border-hotel-blue/10 shadow-sm"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.5 }}
       >
         <div className="space-y-4 text-left">
           <div className="flex items-start">
-            <MapPin className="h-5 w-5 text-hotel-primary mr-2 mt-0.5" />
+            <MapPin className="h-5 w-5 text-hotel-ink mr-2 mt-0.5" />
             <div>
               <span className="text-sm text-gray-500 block">Hotel:</span>
               <p className="font-medium">{hotelName}</p>
@@ -75,19 +87,24 @@ export const ConfirmationSection: React.FC<ConfirmationSectionProps> = ({
           </div>
           
           <div className="flex items-start">
-            <CalendarDays className="h-5 w-5 text-hotel-primary mr-2 mt-0.5" />
+            <CalendarDays className="h-5 w-5 text-hotel-ink mr-2 mt-0.5" />
             <div>
               <span className="text-sm text-gray-500 block">Stay:</span>
               <p className="font-medium">{formatDate(checkIn)} to {formatDate(checkOut)}</p>
             </div>
           </div>
+
+          <div className="flex items-start">
+            <Users className="h-5 w-5 text-hotel-ink mr-2 mt-0.5" />
+            <div><span className="text-sm text-gray-500 block">Room and guests:</span><p className="font-medium">{roomName} · {guests} {guests === 1 ? "guest" : "guests"}</p></div>
+          </div>
           
-          <div className="border-t border-gray-200 pt-4 mt-4">
-            <div className="bg-white rounded p-3 border border-dashed border-gray-300 text-center">
-              <p className="text-sm text-gray-500">Have questions about your booking?</p>
-              <div className="flex items-center justify-center mt-2 text-hotel-primary font-medium">
-                <Phone className="h-4 w-4 mr-1" /> +1 (800) 555-0123
-              </div>
+          <div className="flex items-start">
+            <Check className="h-5 w-5 text-hotel-blue mr-2 mt-0.5" />
+            <div>
+              <span className="text-sm text-gray-500 block">Paid:</span>
+              <p className="font-medium">{formatPrice(total)}</p>
+              {balanceDue > 0 && <p className="text-sm text-gray-600">{formatPrice(balanceDue)} to pay at the hotel</p>}
             </div>
           </div>
         </div>
@@ -100,15 +117,15 @@ export const ConfirmationSection: React.FC<ConfirmationSectionProps> = ({
         transition={{ delay: 0.7 }}
       >
         <Button 
-          onClick={() => navigate("/")}
+          onClick={() => { onDone(); navigate("/"); }}
           variant="outline"
-          className="border-hotel-primary text-hotel-primary"
+          className="border-hotel-blue text-hotel-ink"
         >
           Back to Home
         </Button>
         <Button 
-          onClick={() => navigate("/bookings")}
-          className="bg-hotel-primary hover:bg-hotel-dark text-white"
+          onClick={() => { onDone(); navigate("/bookings"); }}
+          className="bg-hotel-blue hover:bg-hotel-dark-blue text-white"
         >
           View My Bookings
         </Button>

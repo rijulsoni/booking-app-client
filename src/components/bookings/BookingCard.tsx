@@ -1,9 +1,15 @@
+import { formatPrice } from "@/lib/money"
+import { formatDate } from "@/lib/dateFormat"
+import SafeImage from "@/components/SafeImage";
+import type { Booking } from "@/types/models"
+import api from "@/lib/api"
 import React, { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Calendar, Star, Ticket, Users } from "lucide-react"
-import { motion } from "framer-motion"
+import { Calendar, Download, Moon, Star, Ticket, Users } from "lucide-react"
+import { Link } from "react-router-dom"
+import { differenceInCalendarDays, format, parseISO } from "date-fns"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,25 +30,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { Progress } from "@/components/ui/progress"
-import { addReview, cancelBooking, fetchMyBookings } from "@/redux/slices/myBookingSlice"
-import { useDispatch } from "react-redux"
+import { Checkbox } from "@/components/ui/checkbox"
+import { useAddReview, useCancelBooking } from "@/lib/queries"
+import { errorMessage } from "@/lib/auth"
 import { toast } from "sonner"
+import ChangeDatesDialog from "@/components/bookings/ChangeDatesDialog"
 
-export interface BookingProps {
-  _id: string
-  hotel: { name: string }
-  room: { name: string; image: string }
-  check_in: string
-  check_out: string
-  guests: string
-  status: "confirmed" | "completed" | "cancelled"
-  cancellable: boolean
-  price: number
-  total_price: number
-  rating: number
-  review?: string
-}
+export type BookingProps = Pick<
+  Booking,
+  "_id" | "hotel" | "room" | "check_in" | "check_out" | "guests" | "status" | "total_price" | "rating" | "review"
+  | "cancellation" | "refund_amount" | "refund_status" | "cancellation_reason" | "review_public"
+  | "payment_plan" | "amount_paid" | "balance_due"
+>
 
 export const BookingCard: React.FC<BookingProps> = ({
   _id,
@@ -55,216 +54,192 @@ export const BookingCard: React.FC<BookingProps> = ({
   total_price,
   rating,
   review = "",
+  cancellation,
+  refund_amount,
+  cancellation_reason,
+  review_public,
+  payment_plan,
+  amount_paid,
+  balance_due,
 }) => {
+  const [isChangeOpen, setIsChangeOpen] = useState(false)
+  const canChange = status === "confirmed" && Boolean(cancellation && cancellation.refund_amount > 0)
   const [isReviewOpen, setIsReviewOpen] = useState(false)
   const [currentRating, setCurrentRating] = useState<number>(rating || 0)
   const [hoveredRating, setHoveredRating] = useState<number>(0)
   const [currentReview, setCurrentReview] = useState<string>(review)
+  const [reviewPublic, setReviewPublic] = useState(Boolean(review_public))
 
-  const dispatch = useDispatch()
+  const cancelBooking = useCancelBooking()
+  const addReview = useAddReview(hotel._id)
 
   const getStatusColor = () => {
     switch (status) {
       case "confirmed":
-        return "bg-blue-100 text-blue-800 border-blue-200"
+        return "bg-blue-50 text-blue-800 border-blue-200"
       case "completed":
         return "bg-green-100 text-green-800 border-green-200"
       case "cancelled":
         return "bg-red-100 text-red-800 border-red-200"
+      case "pending":
+        return "bg-amber-100 text-amber-800 border-amber-200"
       default:
         return "bg-gray-100 text-gray-800 border-gray-200"
     }
   }
 
-  const getStatusProgress = () => {
-    switch (status) {
-      case "confirmed":
-        return 33
-      case "completed":
-      case "cancelled":
-        return 100
-      default:
-        return 0
+  // The PDF endpoint requires the auth header, so fetch it as a blob instead of a plain link.
+  const handleViewDetails = async (bookingId: string) => {
+    try {
+      const { data } = await api.get(`/bookings/${bookingId}/download_pdf`, { responseType: "blob" })
+      const url = URL.createObjectURL(data)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = `booking-${bookingId}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      toast.error("Could not download the booking PDF.")
     }
-  }
-
-  const handleViewDetails = (bookingId: string) => {
-    const url = `http://localhost:3000/bookings/${bookingId}/download_pdf`
-    const link = document.createElement("a")
-    link.href = url
-    link.setAttribute("download", `booking-${bookingId}.pdf`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
   }
 
   const handleCancelBooking = async (bookingId: string) => {
     try {
-      await dispatch(cancelBooking(bookingId)).unwrap()
-      toast.success("Your booking has been cancelled successfully.")
-      dispatch(fetchMyBookings())
-    } catch {
-      toast.error("Failed to cancel booking.")
+      toast.success(await cancelBooking.mutateAsync(bookingId))
+    } catch (error) {
+      toast.error(errorMessage(error, "Failed to cancel booking."))
     }
   }
 
-  const renderStars = (
-    selected: number,
-    hovered: number,
-    clickable = false
-  ) => {
-    return [...Array(5)].map((_, i) => {
-      const filled = hovered ? i < hovered : i < selected
-      return (
-        <Star
-          key={i}
-          className={`w-5 h-5 cursor-pointer ${
-            filled ? "text-amber-500" : "text-gray-300"
-          }`}
-          onMouseEnter={() => clickable && setHoveredRating(i + 1)}
-          onMouseLeave={() => clickable && setHoveredRating(0)}
-          onClick={() => clickable && setCurrentRating(i + 1)}
-        />
-      )
-    })
-  }
+  const renderStars = (selected: number, hovered: number) => [...Array(5)].map((_, i) => {
+    const value = i + 1
+    const filled = hovered ? i < hovered : i < selected
+    return <button key={value} type="button" className="rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hotel-blue" aria-label={`${value} ${value === 1 ? "star" : "stars"}`} aria-pressed={selected === value} onMouseEnter={() => setHoveredRating(value)} onMouseLeave={() => setHoveredRating(0)} onFocus={() => setHoveredRating(value)} onBlur={() => setHoveredRating(0)} onClick={() => setCurrentRating(value)}><Star className={`h-6 w-6 ${filled ? "fill-amber-400 text-amber-500" : "text-gray-300"}`} /></button>
+  })
 
   const handleSubmitReview = async () => {
     try {
-      await dispatch(addReview({ bookingId: _id, rating: currentRating, review: currentReview })).unwrap()
+      await addReview.mutateAsync({ bookingId: _id, rating: currentRating, review: currentReview, isPublic: reviewPublic })
       toast.success("Review submitted successfully!")
       setIsReviewOpen(false)
-      dispatch(fetchMyBookings())
-    } catch (error) {
+    } catch {
       toast.error("Failed to submit review. Please try again.")
     }
   }
   
 
+  const today = new Date(new Date().toDateString())
+  const checkInDate = parseISO(check_in)
+  const daysAway = differenceInCalendarDays(checkInDate, today)
+  const nights = Math.max(1, differenceInCalendarDays(parseISO(check_out), checkInDate))
+  const upcoming = (status === "confirmed" || status === "pending") && daysAway >= 0
+  const staying = status === "confirmed" && daysAway < 0 && differenceInCalendarDays(parseISO(check_out), today) > 0
+  const statusLabel = status === "pending" ? "Awaiting payment" : staying ? "Staying now" : status.charAt(0).toUpperCase() + status.slice(1)
+  const reference = _id.slice(-8).toUpperCase()
+
   return (
-    <motion.div
-      whileHover={{ y: -5 }}
-      transition={{ type: "spring", stiffness: 300 }}
-    >
-      <Card className="overflow-hidden border-0 shadow-md hover:shadow-xl transition-all duration-300">
-        <div className="flex flex-col md:flex-row">
-          <div className="md:w-1/4 h-48 md:h-auto relative">
-            <img
-              src={room.image || "/placeholder.svg"}
-              alt={room.name}
-              className="h-full w-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent"></div>
-            <Badge
-              className={`absolute top-3 right-3 ${getStatusColor()} font-medium px-3 py-1 shadow-sm`}
-            >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </Badge>
-          </div>
-          <div className="flex-1 p-4 md:p-6">
-            <div className="mb-4">
-              <h3 className="font-serif text-xl md:text-2xl text-hotel-primary mb-1">
-                {hotel.name}
-              </h3>
-              <p className="text-gray-600 mb-2">{room.name}</p>
-              <Progress value={getStatusProgress()} />
+    <div>
+      <Card className="overflow-hidden border-gray-200 shadow-sm transition-shadow hover:shadow-md">
+        <div className="flex flex-col sm:flex-row">
+          <Link to={`/hotels/${hotel._id}`} className="relative block h-40 shrink-0 sm:h-auto sm:w-56" aria-label={`Open ${hotel.name}`}>
+            <SafeImage size={320} src={room.image || hotel.image} alt="" className="h-full w-full object-cover" />
+          </Link>
+          <div className="flex min-w-0 flex-1 flex-col p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="truncate text-lg font-semibold text-hotel-ink">
+                  <Link to={`/hotels/${hotel._id}`} className="hover:text-hotel-blue">{hotel.name}</Link>
+                </h3>
+                <p className="text-sm text-gray-600">{room.name}{hotel.city ? ` · ${hotel.city}` : ""}</p>
+              </div>
+              <Badge variant="outline" className={`shrink-0 font-medium ${getStatusColor()}`}>{statusLabel}</Badge>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-y-3 gap-x-6 mb-6">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-blue-600" />
-                <span className="text-sm">
-                  <span className="font-medium">Check-in:</span> {check_in}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-blue-600" />
-                <span className="text-sm">
-                  <span className="font-medium">Check-out:</span> {check_out}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Ticket className="h-4 w-4 text-blue-600" />
-                <span className="text-sm">
-                  <span className="font-medium">Booking ID:</span> {_id}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Users className="h-4 w-4 text-blue-600" />
-                <span className="text-sm">
-                  <span className="font-medium">Guests:</span> {guests}
-                </span>
-              </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-700">
+              <span className="inline-flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-hotel-blue" aria-hidden />
+                <span className="font-medium">{format(checkInDate, "EEE d MMM")}</span>
+                <span aria-hidden>→</span>
+                <span className="font-medium">{format(parseISO(check_out), "EEE d MMM yyyy")}</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5"><Moon className="h-4 w-4 text-hotel-blue" aria-hidden />{nights} {nights === 1 ? "night" : "nights"}</span>
+              <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4 text-hotel-blue" aria-hidden />{guests} {guests === 1 ? "guest" : "guests"}</span>
+              <span className="inline-flex items-center gap-1.5 text-gray-500"><Ticket className="h-4 w-4" aria-hidden />Ref {reference}</span>
             </div>
 
-            <div className="flex justify-between items-center border-t border-gray-100 pt-4">
-              <div className="text-hotel-primary font-bold text-lg">
-                ${total_price.toFixed(2)}
+            {upcoming && status === "confirmed" && (
+              <p className="mt-3 inline-flex w-fit rounded-full bg-hotel-light-blue px-2.5 py-0.5 text-xs font-medium text-hotel-ink">
+                {daysAway === 0 ? "Check-in today" : daysAway === 1 ? "Check-in tomorrow" : `Check-in in ${daysAway} days`}
+              </p>
+            )}
+            {status === "pending" && (
+              <p className="mt-3 text-sm text-amber-800">This room is held while you pay. Unpaid holds expire after 30 minutes.</p>
+            )}
+            {status === "cancelled" && (
+              <p className="mt-3 text-sm text-gray-600">
+                {refund_amount
+                  ? `Refund of ${formatPrice(refund_amount)} issued. It reaches your account in 5–7 working days.`
+                  : cancellation_reason === "room_sold_out"
+                    ? "The room sold out while you were paying. Contact support about your refund."
+                    : "Cancelled. No payment was refunded."}
+              </p>
+            )}
+            {status === "confirmed" && cancellation && !staying && (
+              <p className="mt-3 text-sm text-gray-600">
+                {cancellation.refund_amount > 0 ? `Free cancellation until ${formatDate(cancellation.free_until)}.` : "Free cancellation has ended for this booking."}
+              </p>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-gray-100 pt-4 sm:mt-auto">
+              <div>
+                <p className="text-lg font-semibold tabular-nums text-hotel-ink">{formatPrice(total_price)}</p>
+                {status === "confirmed" && balance_due ? (
+                  <p className="text-xs text-gray-600">Paid {formatPrice(amount_paid ?? 0)} · {formatPrice(balance_due)} due at the hotel</p>
+                ) : (
+                  <p className="text-xs text-gray-500">Total incl. GST</p>
+                )}
               </div>
 
-              <div className="flex gap-2">
-                <Button
-                  onClick={() => handleViewDetails(_id)}
-                  variant="outline"
-                  size="sm"
-                  className="border-blue-200 text-blue-600 hover:bg-blue-50"
-                >
-                  View Details
-                </Button>
-
-                {status === "confirmed" && (
+              <div className="flex flex-wrap gap-2">
+                {status !== "pending" && status !== "expired" && (
+                  <Button variant="ghost" size="sm" onClick={() => handleViewDetails(_id)}>
+                    <Download className="mr-1.5 h-4 w-4" /> Confirmation PDF
+                  </Button>
+                )}
+                {canChange && (
+                  <Button variant="outline" size="sm" onClick={() => setIsChangeOpen(true)}>Change dates</Button>
+                )}
+                {(status === "confirmed" || status === "pending") && !staying && (
                   <AlertDialog>
                     <AlertDialogTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="border-red-300 text-red-600 hover:bg-red-50"
-                      >
-                        Cancel
-                      </Button>
+                      <Button variant="outline" size="sm" className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800">Cancel</Button>
                     </AlertDialogTrigger>
-                    <AlertDialogContent className="border-0 shadow-xl">
+                    <AlertDialogContent>
                       <AlertDialogHeader>
                         <AlertDialogTitle>Cancel your booking?</AlertDialogTitle>
                         <AlertDialogDescription>
-                          This action cannot be undone. Please check our
-                          cancellation policy for any fees that might apply.
+                          {status === "pending"
+                            ? "This unpaid reservation will be cancelled and its room hold released. No payment has been captured."
+                            : cancellation && cancellation.refund_amount > 0
+                            ? `You'll get a refund of ${formatPrice(cancellation.refund_amount)} to the account you paid from, in 5–7 working days.`
+                            : `Free cancellation ends ${cancellation?.free_cancellation_hours ?? 48} hours before check-in, so this booking won't be refunded.`}{" "}
+                          This can't be undone.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>
-                        <AlertDialogCancel className="border-gray-200">
-                          Go Back
-                        </AlertDialogCancel>
-                        <AlertDialogAction
-                          className="bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 shadow-sm"
-                          onClick={() => handleCancelBooking(_id)}
-                        >
-                          Cancel Booking
+                        <AlertDialogCancel>Keep booking</AlertDialogCancel>
+                        <AlertDialogAction className="bg-red-600 hover:bg-red-700" disabled={cancelBooking.isPending} onClick={() => handleCancelBooking(_id)}>
+                          {cancelBooking.isPending ? "Cancelling…" : "Cancel booking"}
                         </AlertDialogAction>
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
                 )}
-
-                {status === "completed" && !rating && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-amber-500 text-amber-600 hover:bg-amber-50"
-                    onClick={() => setIsReviewOpen(true)}
-                  >
-                    <Star className="mr-2 h-4 w-4" /> Add Review
-                  </Button>
-                )}
-
-                {status === "completed" && rating > 0 && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="border-amber-500 text-amber-600 hover:bg-amber-50"
-                    onClick={() => setIsReviewOpen(true)}
-                  >
-                    <Star className="mr-2 h-4 w-4" /> Edit Review
+                {status === "completed" && (
+                  <Button variant="outline" size="sm" className="border-amber-300 text-amber-800 hover:bg-amber-50" onClick={() => setIsReviewOpen(true)}>
+                    <Star className="mr-1.5 h-4 w-4" /> {rating ? "Edit review" : "Review your stay"}
                   </Button>
                 )}
               </div>
@@ -272,6 +247,14 @@ export const BookingCard: React.FC<BookingProps> = ({
           </div>
         </div>
       </Card>
+
+      {canChange && (
+        <ChangeDatesDialog
+          open={isChangeOpen}
+          onOpenChange={setIsChangeOpen}
+          booking={{ _id, hotel, room, check_in, check_out, payment_plan, amount_paid, total_price }}
+        />
+      )}
 
       <Dialog open={isReviewOpen} onOpenChange={setIsReviewOpen}>
         <DialogContent className="sm:max-w-md">
@@ -286,7 +269,7 @@ export const BookingCard: React.FC<BookingProps> = ({
             <div className="flex flex-col items-center space-y-2">
               <p className="text-sm text-gray-500">Your rating</p>
               <div className="flex gap-1">
-                {renderStars(currentRating, hoveredRating, true)}
+                {renderStars(currentRating, hoveredRating)}
               </div>
             </div>
 
@@ -302,6 +285,11 @@ export const BookingCard: React.FC<BookingProps> = ({
                 onChange={(e) => setCurrentReview(e.target.value)}
               />
             </div>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-3 text-sm leading-5 text-gray-700">
+              <Checkbox checked={reviewPublic} onCheckedChange={(checked) => setReviewPublic(checked === true)} className="mt-0.5" />
+              <span>Share this review publicly as a verified guest. Your name and email will stay private.</span>
+            </label>
           </div>
 
           <DialogFooter className="flex sm:justify-between">
@@ -314,15 +302,15 @@ export const BookingCard: React.FC<BookingProps> = ({
             </Button>
             <Button
               type="submit"
-              disabled={currentRating === 0}
+              disabled={currentRating === 0 || addReview.isPending}
               onClick={handleSubmitReview}
               className="bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700"
             >
-              {review ? "Update Review" : "Submit Review"}
+              {addReview.isPending ? "Saving…" : review ? "Update Review" : "Submit Review"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </motion.div>
+    </div>
   )
 }

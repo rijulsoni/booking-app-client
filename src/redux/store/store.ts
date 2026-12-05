@@ -1,26 +1,13 @@
 import { configureStore } from "@reduxjs/toolkit";
 import userReducer from "../slices/userSlice";
-import featuredHotelsReducer from "../slices/featuredHotelSlice";
-import hotelReducer from "../slices/hotelsSlice";
-import roomReducer from "../slices/roomSlice";
-import allRoomsReducer from "../slices/allRoomsSlice";
-import featuredRoomsReducer from "../slices/featuredRoomSlice";
-import hotelSearchReducer from "../slices/searchHotelSlice";
-import allHotelsReducer from "../slices/allHotelSlice";
 import bookingReducer from "../slices/bookingSlice";
-import myBookingReducer from "../slices/myBookingSlice";
+
+// Redux holds only client state: who is signed in and the booking being checked out.
+// Data from the API (hotels, rooms, bookings) is fetched and cached with react-query (see lib/queries.ts).
 export const store = configureStore({
   reducer: {
     user: userReducer,
-    featuredHotels: featuredHotelsReducer,
-    hotel: hotelReducer, 
-    allRooms: allRoomsReducer,
-    room: roomReducer,
-    featuredRooms: featuredRoomsReducer,
-    hotelSearch: hotelSearchReducer,
-    allHotels: allHotelsReducer,
     booking: bookingReducer,
-    myBooking: myBookingReducer,
   },
 });
 

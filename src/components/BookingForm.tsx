@@ -1,18 +1,22 @@
+import { useAppDispatch } from "@/redux/hooks";
 import { format } from "date-fns";
-import { CalendarIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { useDispatch, useSelector } from "react-redux";
 import { setBookingDetails } from "@/redux/slices/bookingSlice";
 import { useNavigate } from "react-router-dom";
-import { RootState } from "@/redux/store/store";
+import StayDatePicker from "@/components/StayDatePicker";
+import { useRoomAvailability } from "@/lib/queries";
+import type { Room } from "@/types/models";
+import { formatPrice, nightlyRate } from "@/lib/money";
+import { useQuote } from "@/lib/quote";
+import PriceBreakdown from "@/components/PriceBreakdown";
+import { Loader2, ShieldCheck } from "lucide-react";
+import { formatDate } from "@/lib/dateFormat";
 
 interface BookingFormProps {
-    rooms: any[] | any;
+    rooms: Room[];
     selectedRoom: string | null;
     setSelectedRoom: (roomId: string | null) => void;
     checkIn: Date | undefined;
@@ -23,6 +27,11 @@ interface BookingFormProps {
     setGuests: (guests: string) => void;
     hotelId: string | undefined;
     hotelName: string | undefined;
+    className?: string;
+    hideRoomSelector?: boolean;
+    roomsPending?: boolean;
+    roomsError?: boolean;
+    onRetryRooms?: () => void;
 }
 
 const BookingForm = ({
@@ -37,248 +46,141 @@ const BookingForm = ({
     setGuests,
     hotelId,
     hotelName,
+    className = "lg:w-1/3",
+    hideRoomSelector = false,
+    roomsPending = false,
+    roomsError = false,
+    onRetryRooms,
 }: BookingFormProps) => {
-    const dispatch = useDispatch();
+    const dispatch = useAppDispatch();
     const navigate = useNavigate();
-    console.log(rooms)
-const { userInfo } = useSelector((state: RootState) => state.user);
-    const selectedRoomDetails = rooms?.find((room: any) => room._id === selectedRoom);
-    const nights = checkIn && checkOut
-        ? Math.max(1, Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)))
-        : 0;
-
-    const formatPrice = (price: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(price);
-
-    const calculateTotalPrice = () => {
-        if (!selectedRoomDetails || nights <= 0) return null;
-
-        // Base price and discounted price calculation
-        const basePrice = selectedRoomDetails.price * nights;
-        const discount = selectedRoomDetails.discount || 0;
-        const discountedPrice = basePrice - (basePrice * discount / 100);
-
-        const gst = discountedPrice * 0.18;
-
-        // Platform fee (20)
-        const platformFee = 20;
-
-        // Total price including discount, GST, and platform fee
-        const totalPrice = discountedPrice + gst + platformFee;
-
-        return totalPrice.toFixed(2); // Return the total price formatted to two decimal places
-    };
+    const selectedRoomDetails = rooms?.find((room) => room._id === selectedRoom);
+    const quote = useQuote(hotelId, selectedRoom, checkIn, checkOut);
+    const availability = useRoomAvailability(hotelId, selectedRoom);
+    const tooManyGuests = Boolean(selectedRoomDetails && Number(guests) > Number(selectedRoomDetails.capacity));
 
     const handleBooking = () => {
-        if (!selectedRoom || !checkIn || !checkOut) {
-            toast.error("Please select room, check-in and check-out dates");
+        if (!selectedRoomDetails || !checkIn || !checkOut || !quote.data) {
+            toast.error("Choose a room and your dates first");
             return;
         }
-
-        if (!userInfo) {
-            toast.error("Please login to book a room");
-            navigate("/signin");
-            return;
-        }
-
-        toast.success("Redirecting to checkout page");
-
-        const selectedRoomDetails = rooms?.find((room) => room._id === selectedRoom);
-        const nights = checkIn && checkOut
-            ? Math.max(1, Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 60 * 60 * 24)))
-            : 0;
-
-        if (selectedRoomDetails && nights > 0) {
-            // Base price and discounted price calculation
-            const basePrice = selectedRoomDetails.price * nights;
-            const discount = selectedRoomDetails.discount || 0;
-            const discountedPrice = basePrice - (basePrice * discount / 100);
-
-            // GST calculation (18%)
-            const gst = discountedPrice * 0.18;
-
-            // Platform fee (20)
-            const platformFee = 20;
-
-            // Total price including discount, GST, and platform fee
-            const totalPrice = discountedPrice + gst + platformFee;
-
-            // Dispatch booking details
-            dispatch(setBookingDetails({
-                hotelId,
-                hotelName,
-                roomId: selectedRoom,
-                roomName: selectedRoomDetails.name,
-                roomType: selectedRoomDetails.room_type,
-                roomImage: selectedRoomDetails.image,
-                checkIn,
-                checkOut,
-                guests,
-                roomPrice: selectedRoomDetails.price,
-                nights,
-                totalPrice: totalPrice.toFixed(2), // formatted total price
-                gst: gst.toFixed(2), // formatted GST
-                platformFee: platformFee.toFixed(2), // formatted platform fee
-            }));
-
-            setTimeout(() => {
-                navigate('/checkout');
-            }, 1000);
-        }
+        // No account needed: guests can check out with just an email (an account is created at payment).
+        dispatch(setBookingDetails({
+            hotelId: hotelId ?? null,
+            hotelName: hotelName ?? null,
+            roomId: selectedRoomDetails._id,
+            roomName: selectedRoomDetails.name,
+            roomType: selectedRoomDetails.room_type,
+            roomImage: selectedRoomDetails.image ?? null,
+            checkIn: format(checkIn, "yyyy-MM-dd"),
+            checkOut: format(checkOut, "yyyy-MM-dd"),
+            guests,
+            quote: quote.data,
+        }));
+        navigate("/checkout");
     };
-    console.log(rooms)
+
+    if (!rooms?.length) {
+        return (
+            <div className={className}>
+                <div className="rounded-2xl border border-gray-200 bg-white p-5 text-sm text-gray-600 shadow-sm">
+                    {roomsPending ? <div aria-label="Loading rooms" className="space-y-3"><Loader2 className="h-5 w-5 animate-spin text-hotel-blue" /><div className="h-4 w-2/3 animate-pulse rounded bg-gray-100" /><div className="h-10 animate-pulse rounded bg-gray-100" /></div> : roomsError ? <>We couldn’t load rooms right now. <Button variant="link" className="px-1" onClick={onRetryRooms}>Try again</Button></> : "No room types are currently listed at this hotel."}
+                </div>
+            </div>
+        );
+    }
 
     return (
-        <div className="lg:w-1/3" id="booking-form">
-            {rooms?.length > 0 ? (
-                <div className="bg-white p-6 rounded-lg shadow-md border border-gray-100">
-                    <h2 className="text-xl font-semibold text-hotel-blue mb-4">Book Your Stay</h2>
+        <div className={className} id="booking-form">
+            <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm md:p-6 lg:sticky lg:top-6">
+                <h2 className="mb-4 text-xl font-semibold tracking-tight text-hotel-ink">Check availability</h2>
 
-                    <div className="space-y-4">
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Select Room</label>
-                            <Select value={selectedRoom?.toString()} onValueChange={setSelectedRoom}>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Choose a room" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {rooms
-                                        ?.filter((room: any) => room.availability === true)
-                                        ?.map((room: any) => (
-                                            <SelectItem key={room._id} value={room._id.toString()}>
-                                                {room.name} - {formatPrice(room.price)}/night
-                                            </SelectItem>
-                                        ))}
+                <div className="space-y-4">
+                    {!hideRoomSelector && <div>
+                        <label htmlFor="booking-room" className="block text-sm font-medium text-gray-700 mb-1">Room</label>
+                        <Select value={selectedRoom ?? undefined} onValueChange={setSelectedRoom}>
+                            <SelectTrigger id="booking-room">
+                                <SelectValue placeholder="Choose a room" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {rooms.map((room) => (
+                                    <SelectItem key={room._id} value={room._id.toString()} disabled={room.availability === false}>
+                                        {room.name} · {formatPrice(nightlyRate(room.price, room.discount))}/night{room.availability === false ? " · Sold out for these dates" : ""}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>}
 
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Check-in Date</label>
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        className={cn(
-                                            "w-full justify-start text-left font-normal",
-                                            !checkIn && "text-muted-foreground"
-                                        )}
-                                    >
-                                        <CalendarIcon className="mr-2 h-4 w-4" />
-                                        {checkIn ? format(checkIn, "MMM dd, yyyy") : <span>Select date</span>}
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0">
-                                    <Calendar
-                                        mode="single"
-                                        selected={checkIn}
-                                        onSelect={(date) => {
-                                            setCheckIn(date);
-                                            if (checkOut && date && checkOut <= date) {
-                                                setCheckOut(undefined);
-                                            }
-                                        }}
-                                        initialFocus
-                                        disabled={(date) => date < new Date()}
-                                    />
-                                </PopoverContent>
-                            </Popover>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Check-out Date</label>
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                    <Button
-                                        variant="outline"
-                                        className={cn(
-                                            "w-full justify-start text-left font-normal",
-                                            !checkOut && "text-muted-foreground",
-                                            !checkIn && "opacity-50 cursor-not-allowed"
-                                        )}
-                                        disabled={!checkIn}
-                                    >
-                                        <CalendarIcon className="mr-2 h-4 w-4" />
-                                        {checkOut ? format(checkOut, "MMM dd, yyyy") : <span>Select date</span>}
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0">
-                                    <Calendar
-                                        mode="single"
-                                        selected={checkOut}
-                                        onSelect={setCheckOut}
-                                        initialFocus
-                                        disabled={(date) => !checkIn || date <= checkIn || date < new Date()}
-                                    />
-                                </PopoverContent>
-                            </Popover>
-                        </div>
-
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">Guests</label>
-                            <Select value={guests} onValueChange={setGuests}>
-                                <SelectTrigger>
-                                    <SelectValue placeholder="Select" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="1">1 Guest</SelectItem>
-                                    <SelectItem value="2">2 Guests</SelectItem>
-                                    <SelectItem value="3">3 Guests</SelectItem>
-                                    <SelectItem value="4">4 Guests</SelectItem>
-                                    <SelectItem value="5">5+ Guests</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {selectedRoomDetails && nights > 0 && (
-                            <>
-                                <div className="flex justify-between mb-2">
-                                    <span className="text-gray-600">Room price</span>
-                                    <span className="text-gray-800">{formatPrice(selectedRoomDetails.price)}</span>
-                                </div>
-                                <div className="flex justify-between mb-2">
-                                    <span className="text-gray-600">{nights} nights</span>
-                                    <span className="text-gray-800">
-                                        {nights} x {formatPrice(selectedRoomDetails.price)}
-                                    </span>
-                                </div>
-                                {selectedRoomDetails.discount > 0 && (
-                                    <div className="flex justify-between mb-2 text-green-600">
-                                        <span>Discount ({selectedRoomDetails.discount}%)</span>
-                                        <span>
-                                            -{(selectedRoomDetails.price * nights * selectedRoomDetails.discount / 100).toFixed(2)}
-                                        </span>
-                                    </div>
-                                )}
-                                <div className="flex justify-between mb-2">
-                                    <span className="text-gray-600">GST (18%)</span>
-                                    <span className="text-gray-800">
-                                        {formatPrice(Number((selectedRoomDetails.price * nights * 0.18).toFixed(2)))}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between mb-4">
-                                    <span className="text-gray-600">Platform Fee</span>
-                                    <span className="text-gray-800">₹ 20</span>
-                                </div>
-                                <div className="flex justify-between mb-4 font-semibold text-lg">
-                                    <span>Total</span>
-                                    <span className="text-hotel-blue">{formatPrice(Number(calculateTotalPrice()))}</span>
-                                </div>
-                            </>
-                        )}
-
-                        <Button
-                            onClick={handleBooking}
-                            className="w-full bg-hotel-blue text-white mt-4"
-                            disabled={!selectedRoom || !checkIn || !checkOut}
-                        >
-                            Book Now
-                        </Button>
+                    <div>
+                        <span className="mb-1 block text-sm font-medium text-gray-700">Dates</span>
+                        <StayDatePicker
+                            soldOut={availability.data?.sold_out}
+                            maxNights={availability.data?.max_nights}
+                            prices={availability.data?.prices}
+                            checkIn={checkIn}
+                            checkOut={checkOut}
+                            onChange={(from, to) => {
+                                setCheckIn(from);
+                                setCheckOut(to);
+                            }}
+                        />
+                        {availability.isError && <p role="status" className="mt-2 text-xs text-amber-800">Sold-out nights couldn’t load. We’ll still confirm availability for the dates you choose.</p>}
                     </div>
+
+                    <div>
+                        <label htmlFor="booking-guests" className="block text-sm font-medium text-gray-700 mb-1">Guests</label>
+                        <Select value={guests} onValueChange={setGuests}>
+                            <SelectTrigger id="booking-guests">
+                                <SelectValue placeholder="Select" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {[1, 2, 3, 4, 5, 6].map((n) => (
+                                    <SelectItem key={n} value={String(n)}>
+                                        {n} {n === 1 ? "guest" : "guests"}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        {tooManyGuests && (
+                            <p className="mt-1 text-xs text-red-600">This room fits up to {selectedRoomDetails.capacity} guests.</p>
+                        )}
+                    </div>
+
+                    {quote.isFetching && !quote.data && (
+                        <div className="flex items-center gap-2 text-sm text-gray-500">
+                            <Loader2 className="h-4 w-4 animate-spin" /> Working out your price…
+                        </div>
+                    )}
+                    {quote.isError && <div role="alert" className="text-sm text-red-600">Could not get a price for these dates. <Button variant="link" className="h-auto px-1 py-0 text-red-700" onClick={() => quote.refetch()}>Try again</Button></div>}
+                    {!quote.data && !quote.isFetching && !quote.isError && (
+                        <p className="text-xs leading-5 text-gray-500">
+                            {hideRoomSelector ? "Choose your dates to see the total before you reserve." : "Choose a room and dates to see the total before you reserve."}
+                        </p>
+                    )}
+                    {quote.data && !quote.data.available && (
+                        <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                            This room is sold out for some of these nights. Try other dates{hideRoomSelector ? "" : " or another room"}.
+                        </p>
+                    )}
+                    {quote.data?.available && <PriceBreakdown quote={quote.data} className="rounded-md bg-gray-50 p-4" />}
+                    {quote.data?.available && quote.data.cancellation && (
+                        <div className="flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs leading-5 text-emerald-900">
+                            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                            <span>{quote.data.cancellation.refundable ? `Free cancellation until ${formatDate(quote.data.cancellation.free_until)}.` : `Free cancellation ends ${quote.data.cancellation.free_cancellation_hours} hours before check-in; this stay is now non-refundable.`} The exact refund amount is shown again before you confirm a cancellation.</span>
+                        </div>
+                    )}
+
+                    <Button
+                        onClick={handleBooking}
+                        className="w-full bg-hotel-blue hover:bg-hotel-dark-blue text-white"
+                        disabled={!selectedRoom || !checkIn || !checkOut || !quote.data?.available || tooManyGuests}
+                    >
+                        {quote.data?.available ? `Reserve · ${formatPrice(quote.data.total)}` : "Reserve"}
+                    </Button>
+                    <p className="text-center text-xs text-gray-500">You won't be charged until the payment step.</p>
                 </div>
-            ) : (
-                <p>No rooms available</p>
-            )}
+            </div>
         </div>
     );
 };

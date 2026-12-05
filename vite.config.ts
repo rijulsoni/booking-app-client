@@ -19,4 +19,17 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change less often than our code, so browsers keep them cached between releases.
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom"],
+          state: ["@reduxjs/toolkit", "react-redux", "@tanstack/react-query", "axios"],
+          motion: ["framer-motion"],
+          dates: ["date-fns", "react-day-picker"],
+        },
+      },
+    },
+  },
 }));

@@ -1,27 +1,42 @@
-import { Navigate, Outlet } from "react-router-dom"
-import { useSelector } from "react-redux"
-import { useEffect, useState } from "react"
-import { RootState } from "../redux/store/store"
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { Loader2 } from "lucide-react";
+import { RootState } from "@/redux/store/store";
+import { isAdmin } from "@/redux/slices/userSlice";
+import { hasSession } from "@/lib/auth";
 
-const PrivateRoute = () => {
-  const { userInfo } = useSelector((state: RootState) => state.user)
-  const [shouldCheckAuth, setShouldCheckAuth] = useState(false)
-
-  useEffect(() => {
-    const timeout = setTimeout(() => {
-      setShouldCheckAuth(true)
-    }, 1000)
-
-    return () => clearTimeout(timeout)
-  }, [])
-
-  const isAuthenticated = !!userInfo?._id
-
-  if (!shouldCheckAuth) {
-    return null
-  }
-
-  return isAuthenticated ? <Outlet /> : <Navigate to="/signin" />
+interface PrivateRouteProps {
+  /** Only allow hotel admins and super admins. */
+  adminOnly?: boolean;
+  /** Only allow super admins. */
+  superAdminOnly?: boolean;
 }
 
-export default PrivateRoute
+const FullPageSpinner = () => (
+  <div className="flex min-h-screen items-center justify-center">
+    <Loader2 className="h-8 w-8 animate-spin text-hotel-blue" />
+  </div>
+);
+
+const PrivateRoute = ({ adminOnly = false, superAdminOnly = false }: PrivateRouteProps) => {
+  const { userInfo, status } = useSelector((state: RootState) => state.user);
+  const location = useLocation();
+
+  if (!userInfo) {
+    // A saved token means the profile is still loading (App fetches it on start).
+    if (hasSession() && status !== "failed") return <FullPageSpinner />;
+    return <Navigate to="/signin" replace state={{ from: location.pathname }} />;
+  }
+
+  if (adminOnly && !isAdmin(userInfo)) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (superAdminOnly && userInfo.role !== "super_admin") {
+    return <Navigate to="/admin" replace />;
+  }
+
+  return <Outlet />;
+};
+
+export default PrivateRoute;

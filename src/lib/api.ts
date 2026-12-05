@@ -1,20 +1,25 @@
-import axios from 'axios'
+import axios from "axios";
+import { API_URL } from "./config";
+import { markSignedOut } from "./auth";
 
 const api = axios.create({
-  baseURL: 'http://localhost:3000',
+  baseURL: API_URL,
+  // Send the httpOnly session cookie with every request.
+  withCredentials: true,
   headers: {
-    'Content-Type': 'application/json',
+    "Content-Type": "application/json",
+    // The API refuses data changes without this header (protection against forged cross-site requests).
+    "X-Requested-With": "XMLHttpRequest",
   },
-})
+});
 
-api.interceptors.request.use((config) => {
-  const token = JSON.parse(localStorage.getItem('user'))
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+// The session expired or was revoked: stop treating this browser as signed in.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) markSignedOut();
+    return Promise.reject(error);
   }
-  return config
-}, (error) => {
-  return Promise.reject(error)
-})
+);
 
-export default api
+export default api;

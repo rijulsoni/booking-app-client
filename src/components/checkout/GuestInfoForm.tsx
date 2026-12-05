@@ -51,7 +51,7 @@ export const GuestInfoForm: React.FC<GuestInfoFormProps> = ({
         return Object.keys(newErrors).length === 0
     }
 
-    const handleChange = (field: string, value: any) => {
+    const handleChange = (field: string, value: string | boolean) => {
         updateFormData({ [field]: value })
         if (errors[field]) setErrors(prev => ({ ...prev, [field]: undefined }))
     }
@@ -86,7 +86,7 @@ export const GuestInfoForm: React.FC<GuestInfoFormProps> = ({
 
     return (
         <div>
-            <h2 className="text-2xl font-serif text-hotel-primary mb-2">Guest Information</h2>
+            <h2 className="text-2xl text-hotel-ink mb-2">Guest Information</h2>
             <p className="text-gray-600 mb-6">Please provide your contact details for this reservation</p>
 
             <form onSubmit={handleSubmit}>
@@ -186,7 +186,7 @@ export const GuestInfoForm: React.FC<GuestInfoFormProps> = ({
                         </Button>
                         <Button
                             type="submit"
-                            className="bg-[#1A365D] hover:bg-slate-900 text-white px-6 py-3 rounded-md transition-colors"
+                            className="bg-hotel-blue hover:bg-hotel-dark-blue text-white px-6 py-3 rounded-md transition-colors"
                             disabled={isSubmitting}
                         >
                             {isSubmitting ? (

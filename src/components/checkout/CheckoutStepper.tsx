@@ -74,7 +74,7 @@ export const CheckoutStepper: React.FC<CheckoutStepperProps> = ({
                 {/* Active step animation */}
                 {isActive && (
                   <motion.div
-                    className="absolute -inset-1.5 rounded-full border border-hotel-primary opacity-50"
+                    className="absolute -inset-1.5 rounded-full border border-hotel-blue opacity-50"
                     animate={{ 
                       scale: [1, 1.1, 1],
                       opacity: [0.7, 0.5, 0.7]
@@ -92,8 +92,8 @@ export const CheckoutStepper: React.FC<CheckoutStepperProps> = ({
               <span 
                 className={cn(
                   "text-xs font-medium",
-                  isActive && "text-hotel-primary font-semibold",
-                  isCompleted && "text-hotel-primary",
+                  isActive && "text-hotel-ink font-semibold",
+                  isCompleted && "text-hotel-ink",
                   !isActive && !isCompleted && "text-gray-500"
                 )}
               >

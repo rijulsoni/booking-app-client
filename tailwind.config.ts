@@ -55,10 +55,12 @@ export default {
           foreground: "hsl(var(--card-foreground))",
         },
         // Hotel-specific theme colors
-        "hotel-blue": "#1a5f7a",
-        "hotel-dark-blue": "#0c3b4f", 
-        "hotel-light-blue": "#e6f3f8",
-        "hotel-gold": "#d4af37",
+        // Matches the homepage design (homepage.css --travel-* variables).
+        "hotel-blue": "#2463eb",
+        "hotel-dark-blue": "#164bc4",
+        "hotel-light-blue": "#edf3ff",
+        "hotel-gold": "#f2b632",
+        "hotel-ink": "#101317",
         "hotel-light-gray": "#f7f9fa",
       },
       borderRadius: {

@@ -1,3 +1,4 @@
+import SafeImage from "@/components/SafeImage";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
 
@@ -17,7 +18,7 @@ const GalleryModal = ({ images, open, onClose, hotelName }: GalleryModalProps) =
             {images.map((image, index) => (
               <CarouselItem key={index}>
                 <div className="flex aspect-square items-center justify-center p-2">
-                  <img
+                  <SafeImage
                     src={image}
                     alt={`${hotelName} - Image ${index + 1}`}
                     className="w-full h-[60vh] object-cover rounded-lg"
