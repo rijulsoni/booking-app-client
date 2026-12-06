@@ -22,3 +22,69 @@ jobs:
         run: npm run lint
       - name: Build
         run: npm run build
+
+  # Browser tests against a real API with sample data. booking-api is a private repo, so this job
+  # needs a repository secret API_REPO_TOKEN: a fine-grained token with read-only "Contents" access
+  # to rijulsoni/booking-api. Without the secret the job is skipped instead of failing.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      HAS_API_TOKEN: ${{ secrets.API_REPO_TOKEN != '' }}
+      RAILS_ENV: development
+      MONGODB_URI: mongodb://localhost:27017/booking_e2e
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY_BASE: ci-only-not-secret
+      CORS_ORIGINS: http://localhost:8080
+      VITE_API_URL: http://127.0.0.1:3000
+    steps:
+      - name: Skip without API access
+        if: env.HAS_API_TOKEN != 'true'
+        run: echo "::notice::Set the API_REPO_TOKEN secret to run browser tests."
+      - uses: actions/checkout@v4
+        if: env.HAS_API_TOKEN == 'true'
+      - uses: actions/checkout@v4
+        if: env.HAS_API_TOKEN == 'true'
+        with:
+          repository: rijulsoni/booking-api
+          token: ${{ secrets.API_REPO_TOKEN }}
+          path: api
+      - uses: ruby/setup-ruby@v1
+        if: env.HAS_API_TOKEN == 'true'
+        with:
+          ruby-version: "3.2.2"
+          bundler-cache: true
+          working-directory: api
+      - name: Seed sample hotels and start the API
+        if: env.HAS_API_TOKEN == 'true'
+        working-directory: api
+        run: |
+          bundle exec rails db:seed
+          bundle exec rails server -b 0.0.0.0 -p 3000 -d
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/health && exit 0; sleep 2; done
+          echo "API did not start"; cat log/development.log | tail -50; exit 1
+      - uses: actions/setup-node@v4
+        if: env.HAS_API_TOKEN == 'true'
+        with:
+          node-version: 20
+          cache: npm
+      - if: env.HAS_API_TOKEN == 'true'
+        run: npm ci
+      - if: env.HAS_API_TOKEN == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        if: env.HAS_API_TOKEN == 'true'
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure() && env.HAS_API_TOKEN == 'true'
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

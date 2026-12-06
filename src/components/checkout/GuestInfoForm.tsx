@@ -4,7 +4,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { motion } from "framer-motion"
-import { toast } from "@/hooks/use-toast"
 
 interface GuestInfoFormProps {
     onNext: () => void
@@ -27,7 +26,6 @@ export const GuestInfoForm: React.FC<GuestInfoFormProps> = ({
     updateFormData
 }) => {
     const [errors, setErrors] = useState<Record<string, string>>({})
-    const [isSubmitting, setIsSubmitting] = useState(false)
 
     const validate = () => {
         const newErrors: Record<string, string> = {}
@@ -60,15 +58,8 @@ export const GuestInfoForm: React.FC<GuestInfoFormProps> = ({
         e.preventDefault()
         if (!validate()) return
 
-        setIsSubmitting(true)
-        setTimeout(() => {
-            setIsSubmitting(false)
-            toast({
-                title: "Information saved",
-                description: "Your guest information has been saved"
-            })
-            onNext()
-        }, 800)
+        // Moving to the payment step is confirmation enough; no toast to cover the summary.
+        onNext()
     }
 
     const container = {
@@ -181,25 +172,14 @@ export const GuestInfoForm: React.FC<GuestInfoFormProps> = ({
 
                     {/* Buttons */}
                     <div className="flex justify-between pt-4">
-                        <Button type="button" onClick={onBack} variant="outline" disabled={isSubmitting}>
+                        <Button type="button" onClick={onBack} variant="outline">
                             Back
                         </Button>
                         <Button
                             type="submit"
                             className="bg-hotel-blue hover:bg-hotel-dark-blue text-white px-6 py-3 rounded-md transition-colors"
-                            disabled={isSubmitting}
                         >
-                            {isSubmitting ? (
-                                <>
-                                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.4 0 0 5.4 0 12h4z" />
-                                    </svg>
-                                    Processing...
-                                </>
-                            ) : (
-                                "Continue to Payment"
-                            )}
+                            Continue to payment
                         </Button>
                     </div>
                 </motion.div>

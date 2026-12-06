@@ -56,7 +56,7 @@ const HotelsPage = () => {
                 <TableRow>
                   <TableHead>Hotel</TableHead>
                   <TableHead>Location</TableHead>
-                  <TableHead className="text-right">Rating</TableHead>
+                  <TableHead className="text-right">Stars</TableHead>
                   <TableHead className="text-right">Rooms</TableHead>
                   <TableHead className="text-right">From</TableHead>
                   <TableHead className="w-32">
@@ -86,8 +86,9 @@ const HotelsPage = () => {
                       {hotel.city}, {hotel.country}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      <Star className="mr-1 inline h-3 w-3 fill-amber-400 text-amber-400" aria-hidden />
-                      {hotel.rating?.toFixed(1)}
+                      {hotel.rating ? (
+                        <><Star className="mr-1 inline h-3 w-3 fill-amber-400 text-amber-400" aria-hidden />{Math.round(hotel.rating)}</>
+                      ) : "—"}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{hotel.rooms_count}</TableCell>
                     <TableCell className="text-right tabular-nums">

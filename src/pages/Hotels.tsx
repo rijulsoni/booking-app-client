@@ -159,7 +159,7 @@ const Hotels = () => {
                   onCheckedChange={(on) => { setAmenities((prev) => (on ? [...prev, key] : prev.filter((a) => a !== key))); setPage(1); }}
                 />
                 <span className="flex-1">{label(key)}</span>
-                <span className="text-xs tabular-nums text-gray-400">{count}</span>
+                <span className="text-xs tabular-nums text-gray-500">{count}</span>
               </label>
             ))}
           </div>

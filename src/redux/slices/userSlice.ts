@@ -31,7 +31,7 @@ const initialState: UserState = {
 export const isAdmin = (user: User | null | undefined) =>
   user?.role === "hotel_admin" || user?.role === "super_admin";
 
-export const loginUser = createAsyncThunk<User, { email: string; password: string }, { rejectValue: string }>(
+export const loginUser = createAsyncThunk<User, { email: string; password: string; remember_me?: boolean }, { rejectValue: string }>(
   "user/loginUser",
   async (credentials, { rejectWithValue }) => {
     try {

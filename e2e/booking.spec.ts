@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+
+// Keep tests off paid third-party lookups: with no nearby places the section simply shows nothing.
+test.beforeEach(({ page }) => page.route("**/hotels/*/nearby", (route) => route.fulfill({ json: { places: [], attribution: null } })));
 import { firstHotel, stay } from "./helpers";
 
 // The whole guest journey: hotel page with dates → choose a room → checkout as a guest → pay → confirmation.

@@ -1,5 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+
+// Keep tests off paid third-party lookups: with no nearby places the section simply shows nothing.
+test.beforeEach(({ page }) => page.route("**/hotels/*/nearby", (route) => route.fulfill({ json: { places: [], attribution: null } })));
 import { firstHotel } from "./helpers";
 
 // Automated WCAG 2.1 A/AA checks. They catch about a third of real problems (labels, contrast, roles);

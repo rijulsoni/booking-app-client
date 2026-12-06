@@ -45,14 +45,14 @@ const SignIn = () => {
     defaultValues: {
       email: "",
       password: "",
-      rememberMe: false,
+      rememberMe: true,
     },
   });
 
   const onSubmit = (values: z.infer<typeof formSchema>) => {
     setIsLoading(true);
-    const { email, password } = values;
-    dispatch(loginUser({ email, password }));
+    const { email, password, rememberMe } = values;
+    dispatch(loginUser({ email, password, remember_me: rememberMe }));
   };
 
   useEffect(() => {

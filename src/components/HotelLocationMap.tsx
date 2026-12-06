@@ -1,5 +1,6 @@
 import { ExternalLink, MapPinned } from "lucide-react";
 import type { Hotel } from "@/types/models";
+import NearbyPlaces from "./NearbyPlaces";
 
 const HotelLocationMap = ({ hotel }: { hotel: Hotel }) => {
   const location = [hotel.name, hotel.address, hotel.city, hotel.state, hotel.country, hotel.zip].filter(Boolean).join(", ");
@@ -14,6 +15,7 @@ const HotelLocationMap = ({ hotel }: { hotel: Hotel }) => {
         <a href={hasPoint ? `https://www.google.com/maps/dir/?api=1&destination=${query}` : `https://maps.google.com/?q=${query}`} target="_blank" rel="noreferrer"><MapPinned size={16} /> Open directions <ExternalLink size={14} /></a>
       </div>
       <div className="travel-location__frame"><iframe title={`Map showing ${hotel.name}`} src={`https://maps.google.com/maps?q=${query}&z=15&output=embed`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin" /></div>
+      {hasPoint && <NearbyPlaces hotelId={hotel._id} />}
     </section>
   );
 };

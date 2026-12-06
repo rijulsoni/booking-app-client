@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/auth";
 import { useSaveHotel } from "../api";
+import { useHotel } from "@/lib/queries";
 import type { AdminHotel, HotelFeatures, HotelInput } from "../types";
 import { titleCase } from "../format";
 import { PhotoUpload } from "./PhotoUpload";
@@ -29,7 +30,7 @@ const schema = z.object({
   state: z.string().trim().min(1, "Required"),
   country: z.string().trim().min(1, "Required"),
   zip: z.string().trim().length(6, "Zip must be exactly 6 characters"),
-  rating: z.coerce.number().min(0).max(5),
+  rating: z.coerce.number().int("Whole stars only").min(0).max(5),
   description: z.string().trim().default(""),
   isFeatured: z.boolean().default(false),
   image: z.union([z.literal(""), z.string().trim().url("Must be a full URL")]).default(""),
@@ -52,7 +53,7 @@ const toValues = (hotel?: AdminHotel | null): FormValues => ({
   state: hotel?.state ?? "",
   country: hotel?.country ?? "",
   zip: hotel?.zip ?? "",
-  rating: hotel?.rating ?? 0,
+  rating: Math.round(hotel?.rating ?? 0),
   description: hotel?.description ?? "",
   isFeatured: Boolean(hotel?.isFeatured),
   image: hotel?.image ?? "",
@@ -77,9 +78,20 @@ export const HotelFormDialog = ({ open, onOpenChange, hotel }: Props) => {
   const save = useSaveHotel();
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: toValues(hotel) });
 
+  // The hotel list has no amenities, so load this hotel's current ones to edit them.
+  const detail = useHotel(open && hotel ? hotel._id : undefined);
+  const amenities = detail.data?.amenities;
+
   useEffect(() => {
     if (open) form.reset(toValues(hotel));
   }, [open, hotel, form]);
+
+  useEffect(() => {
+    if (open && amenities) {
+      const current = FEATURES.filter((f) => (amenities as unknown as Record<string, unknown>)[f] === true);
+      form.setValue("features", current, { shouldDirty: false });
+    }
+  }, [open, amenities, form]);
 
   const onSubmit = ({ features, gallery, policies, ...values }: FormValues) => {
     const payload: HotelInput = {
@@ -89,8 +101,8 @@ export const HotelFormDialog = ({ open, onOpenChange, hotel }: Props) => {
         .split(/\s+/)
         .map((url) => url.trim())
         .filter(Boolean),
-      // Amenities are only sent when creating; existing ones are edited elsewhere.
-      ...(hotel ? {} : { features_attributes: Object.fromEntries(FEATURES.map((f) => [f, features.includes(f)])) }),
+      // Skip amenities until the current ones have loaded, so a quick save can't wipe them.
+      ...(hotel && !amenities && detail.isPending ? {} : { features_attributes: Object.fromEntries(FEATURES.map((f) => [f, features.includes(f)])) }),
     };
     save.mutate(
       { id: hotel?._id, hotel: payload },
@@ -140,9 +152,9 @@ export const HotelFormDialog = ({ open, onOpenChange, hotel }: Props) => {
                 name="rating"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Rating (0–5)</FormLabel>
+                    <FormLabel>Star category (0 if unrated)</FormLabel>
                     <FormControl>
-                      <Input type="number" step="0.1" min={0} max={5} {...field} />
+                      <Input type="number" step="1" min={0} max={5} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -252,13 +264,12 @@ export const HotelFormDialog = ({ open, onOpenChange, hotel }: Props) => {
                 />
               </div>
             </fieldset>
-            {!hotel && (
-              <FormField
+            <FormField
                 control={form.control}
                 name="features"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Amenities</FormLabel>
+                    <FormLabel>Amenities{hotel && detail.isPending ? " (loading…)" : ""}</FormLabel>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       {FEATURES.map((feature) => (
                         <label key={feature} className="flex items-center gap-2 text-sm">
@@ -277,7 +288,6 @@ export const HotelFormDialog = ({ open, onOpenChange, hotel }: Props) => {
                   </FormItem>
                 )}
               />
-            )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel

@@ -7,6 +7,7 @@ const HotelHeader = ({ hotel, startingPrice }: { hotel: Hotel | null | undefined
     <div className="mb-4 flex flex-col items-start justify-between gap-3 md:mb-5 md:flex-row">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-hotel-ink md:text-3xl">{hotel.name}</h1>
+        {hotel.rating && hotel.rating >= 1 ? <p className="mt-1 text-sm text-gray-600">{Math.round(hotel.rating)}-star hotel</p> : null}
         <div className="flex items-center mt-2">
           <div className="flex items-center">
             {hotel.review_count ? <><Star className="h-4 w-4 text-hotel-blue fill-hotel-blue mr-1" /><span className="font-semibold">{hotel.guest_rating?.toFixed(1)}</span><span className="ml-1 text-sm text-gray-500">({hotel.review_count} guest {hotel.review_count === 1 ? "review" : "reviews"})</span></> : <span className="text-sm text-gray-500">No guest reviews yet</span>}
